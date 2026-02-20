@@ -5,15 +5,19 @@
 document.addEventListener('DOMContentLoaded', () => {
   // Initialize renderer with default options
   const renderer = new AsciiRenderer({
-    width: 80,
+    width: 120,  // Increased for better CJK display
     height: 24,
-    font: 'simple'
+    font: 'simple',
+    cjkRenderQuality: 'high', // standard, high, ultra
+    cjkFontSize: 24,
+    cjkGridSize: 24,
   });
 
   // Get DOM elements
   const textInput = document.getElementById('text-input');
   const fontSelect = document.getElementById('font-select');
   const renderMode = document.getElementById('render-mode');
+  const cjkQuality = document.getElementById('cjk-quality');
   const widthInput = document.getElementById('width-input');
   const heightInput = document.getElementById('height-input');
   const renderBtn = document.getElementById('render-btn');
@@ -29,9 +33,39 @@ document.addEventListener('DOMContentLoaded', () => {
     const width = parseInt(widthInput.value) || 80;
     const height = parseInt(heightInput.value) || 24;
     const font = fontSelect.value;
+    const quality = cjkQuality.value;
 
     renderer.setDimensions(width, height);
     renderer.setFont(font);
+
+    // Update CJK configuration if quality changed
+    renderer.setCJKConfig({
+      renderQuality: quality
+    });
+  }
+
+  /**
+   * Count CJK characters in text
+   * @param {string} text - Text to check
+   * @returns {number} Count of CJK characters
+   */
+  function countCJKCharacters(text) {
+    let count = 0;
+    for (let i = 0; i < text.length; i++) {
+      const codePoint = text.codePointAt(i);
+      // CJK Unified Ideographs + CJK Extensions + Hangul Syllables
+      if ((codePoint >= 0x4E00 && codePoint <= 0x9FFF) ||    // CJK Unified Ideographs
+          (codePoint >= 0x3400 && codePoint <= 0x4DBF) ||    // CJK Extension A
+          (codePoint >= 0x20000 && codePoint <= 0x2A6DF) ||  // CJK Extension B
+          (codePoint >= 0xAC00 && codePoint <= 0xD7AF)) {    // Hangul Syllables
+        count++;
+      }
+      // Skip surrogate pairs
+      if (codePoint > 0xFFFF) {
+        i++;
+      }
+    }
+    return count;
   }
 
   /**
@@ -48,6 +82,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
     try {
       const mode = renderMode.value;
+
+      // Check for CJK characters and log suggestion
+      const cjkCount = countCJKCharacters(text);
+      if (cjkCount > 0 && mode !== 'cjk') {
+        console.log(`Text contains ${cjkCount} CJK character(s). Consider using "CJK" mode for better rendering.`);
+      }
+
       const asciiArt = renderer.renderText(text, mode);
       outputDiv.textContent = asciiArt;
     } catch (error) {

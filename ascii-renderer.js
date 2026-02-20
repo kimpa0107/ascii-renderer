@@ -16,9 +16,14 @@ class AsciiRenderer {
   constructor(options = {}) {
     this.options = {
       charset: options.charset || '@#%&*+=-:. ',
-      width: options.width || 80,
+      width: options.width || 120,  // Increased from 80 for better CJK display
       height: options.height || 24,
       font: options.font || 'simple',
+      cjkGridSize: options.cjkGridSize || 24,  // CJK character grid size (increased from 16)
+      cjkFontSize: options.cjkFontSize || 24,  // CJK font size for Canvas rendering
+      cjkCharSpacing: options.cjkCharSpacing || Math.max(1, Math.floor((options.cjkGridSize || 24) / 12)), // Spacing between CJK characters
+      cjkRenderQuality: options.cjkRenderQuality || 'standard', // 'standard', 'high', 'ultra'
+      cjkCacheMaxSize: options.cjkCacheMaxSize || 500, // Maximum number of cached character bitmaps
       ...options
     };
 
@@ -37,6 +42,27 @@ class AsciiRenderer {
     // If font option is provided, use corresponding charset
     if (this.options.font && this.fonts[this.options.font]) {
       this.brightnessChars = this.fonts[this.options.font].split('');
+    }
+
+    // CJK rendering support
+    this.cjkCanvas = null;
+    this.cjkContext = null;
+    this.cjkFontCache = {}; // Character bitmap cache: {char: {bitmap, lastAccess}}
+    this.cjkCacheOrder = []; // LRU order: most recent at end
+    this.cjkGridSize = this.options.cjkGridSize;
+    this.cjkFontSize = this.options.cjkFontSize;
+    this.cjkCacheMaxSize = this.options.cjkCacheMaxSize;
+
+    // Initialize Canvas for dynamic character rendering (browser only)
+    if (typeof document !== 'undefined') {
+      this.cjkCanvas = document.createElement('canvas');
+      this.cjkCanvas.width = this.cjkFontSize;
+      this.cjkCanvas.height = this.cjkFontSize;
+      this.cjkContext = this.cjkCanvas.getContext('2d');
+      this.cjkContext.font = `${this.cjkFontSize}px sans-serif`;
+      this.cjkContext.textAlign = 'center';
+      this.cjkContext.textBaseline = 'middle';
+      this.cjkContext.fillStyle = 'white';
     }
 
     // 5x7 bitmap font for uppercase letters
@@ -426,8 +452,10 @@ class AsciiRenderer {
     // Determine rendering mode
     let actualMode = mode;
     if (mode === 'auto') {
-      // Auto mode: use bitmap for short text if all characters are supported
-      if (text.length <= 20 && this.canRenderBitmap(upperText)) {
+      // Auto mode: prioritize CJK detection, then bitmap for short English text
+      if (this.canRenderCJK(text)) {
+        actualMode = 'cjk';
+      } else if (text.length <= 20 && this.canRenderBitmap(upperText)) {
         actualMode = 'bitmap';
       } else {
         actualMode = 'banner';
@@ -435,10 +463,13 @@ class AsciiRenderer {
     }
 
     // Render based on mode
-    if (actualMode === 'bitmap') {
-      return this.renderBitmapText(upperText);
-    } else {
-      return this.createBanner(text).join('\n');
+    switch (actualMode) {
+      case 'bitmap':
+        return this.renderBitmapText(upperText);
+      case 'cjk':
+        return this.renderCJKText(text);
+      default:
+        return this.createBanner(text).join('\n');
     }
   }
 
@@ -479,6 +510,29 @@ class AsciiRenderer {
       }
     }
     return true;
+  }
+
+  /**
+   * Check if text contains CJK characters
+   * @param {string} text - Text to check
+   * @returns {boolean} True if text contains CJK characters
+   */
+  canRenderCJK(text) {
+    for (let i = 0; i < text.length; i++) {
+      const code = text.codePointAt(i);
+      // CJK Unified Ideographs + CJK Extensions + Hangul Syllables
+      if ((code >= 0x4E00 && code <= 0x9FFF) ||    // CJK Unified Ideographs
+          (code >= 0x3400 && code <= 0x4DBF) ||    // CJK Extension A
+          (code >= 0x20000 && code <= 0x2A6DF) ||  // CJK Extension B
+          (code >= 0xAC00 && code <= 0xD7AF)) {    // Hangul Syllables
+        return true;
+      }
+      // Skip surrogate pairs (they were handled by codePointAt)
+      if (code > 0xFFFF) {
+        i++;
+      }
+    }
+    return false;
   }
 
   /**
@@ -569,6 +623,398 @@ class AsciiRenderer {
   }
 
   /**
+   * Generate grayscale bitmap for a character using Canvas rendering
+   * @param {string} char - Character to render
+   * @returns {number[][]} cjkGridSize x cjkGridSize grayscale grid (0=black, 255=white)
+   */
+  generateCharacterBitmap(char) {
+    // Check cache with LRU update
+    if (this.cjkFontCache[char]) {
+      // Update LRU order: move to most recent position
+      const index = this.cjkCacheOrder.indexOf(char);
+      if (index > -1) {
+        this.cjkCacheOrder.splice(index, 1);
+      }
+      this.cjkCacheOrder.push(char);
+      return this.cjkFontCache[char];
+    }
+
+    // If no Canvas context available (Node.js or no document), return placeholder
+    if (!this.cjkContext) {
+      return this.createCJKPlaceholder();
+    }
+
+    let bitmap;
+    const quality = this.options.cjkRenderQuality;
+
+    if (quality === 'ultra') {
+      // Ultra quality: render at 2x resolution and downsample with anti-aliasing
+      bitmap = this.renderCharacterUltraQuality(char);
+    } else if (quality === 'high') {
+      // High quality: use anti-aliasing with weighted threshold
+      bitmap = this.renderCharacterHighQuality(char);
+    } else {
+      // Standard quality: simple thresholding
+      bitmap = this.renderCharacterStandardQuality(char);
+    }
+
+    // Cache result with LRU management
+    this.addToCache(char, bitmap);
+    return bitmap;
+  }
+
+  /**
+   * Add character bitmap to cache with LRU management
+   * @param {string} char - Character to cache
+   * @param {number[][]} bitmap - Bitmap to cache
+   */
+  addToCache(char, bitmap) {
+    // Remove least recently used items if cache exceeds max size
+    if (this.cjkCacheOrder.length >= this.cjkCacheMaxSize) {
+      const lruChar = this.cjkCacheOrder.shift();
+      delete this.cjkFontCache[lruChar];
+    }
+
+    // Add to cache
+    this.cjkFontCache[char] = bitmap;
+    this.cjkCacheOrder.push(char);
+  }
+
+  /**
+   * Clear CJK character cache
+   */
+  clearCJKCache() {
+    this.cjkFontCache = {};
+    this.cjkCacheOrder = [];
+  }
+
+  /**
+   * Render character with standard quality (grayscale)
+   * @param {string} char - Character to render
+   * @returns {number[][]} Grayscale grid (0=black, 255=white)
+   */
+  renderCharacterStandardQuality(char) {
+    // Clear canvas
+    this.cjkContext.clearRect(0, 0, this.cjkFontSize, this.cjkFontSize);
+
+    // Render character
+    this.cjkContext.fillText(char, this.cjkFontSize / 2, this.cjkFontSize / 2);
+
+    // Get pixel data
+    const imageData = this.cjkContext.getImageData(0, 0, this.cjkFontSize, this.cjkFontSize);
+    const bitmap = [];
+
+    // Convert to bitmap with simple thresholding
+    // Map grid coordinates to font size coordinates
+    const scaleX = this.cjkFontSize / this.cjkGridSize;
+    const scaleY = this.cjkFontSize / this.cjkGridSize;
+
+    for (let y = 0; y < this.cjkGridSize; y++) {
+      bitmap[y] = [];
+      for (let x = 0; x < this.cjkGridSize; x++) {
+        // Map grid coordinate to image coordinate using nearest neighbor
+        const srcX = Math.floor(x * scaleX);
+        const srcY = Math.floor(y * scaleY);
+        const idx = (srcY * this.cjkFontSize + srcX) * 4;
+        const r = imageData.data[idx];
+        const g = imageData.data[idx + 1];
+        const b = imageData.data[idx + 2];
+        // Calculate brightness and invert (white text -> low value, black background -> high value)
+        const brightness = (r + g + b) / 3;
+        bitmap[y][x] = 255 - brightness; // Inverted: 0=black (text), 255=white (background)
+      }
+    }
+
+    return bitmap;
+  }
+
+  /**
+   * Render character with high quality (anti-aliasing with grayscale)
+   * @param {string} char - Character to render
+   * @returns {number[][]} Grayscale grid (0=black, 255=white)
+   */
+  renderCharacterHighQuality(char) {
+    // For high quality, render at 1.5x resolution then downsample
+    const renderScale = 1.5;
+    const renderSize = Math.floor(this.cjkFontSize * renderScale);
+
+    // Save original canvas state
+    const originalWidth = this.cjkCanvas.width;
+    const originalHeight = this.cjkCanvas.height;
+
+    // Temporarily resize canvas for high quality rendering
+    this.cjkCanvas.width = renderSize;
+    this.cjkCanvas.height = renderSize;
+    this.cjkContext.font = `${renderSize}px sans-serif`;
+    this.cjkContext.textAlign = 'center';
+    this.cjkContext.textBaseline = 'middle';
+    this.cjkContext.fillStyle = 'white';
+
+    // Clear and render
+    this.cjkContext.clearRect(0, 0, renderSize, renderSize);
+    this.cjkContext.fillText(char, renderSize / 2, renderSize / 2);
+
+    // Get pixel data
+    const imageData = this.cjkContext.getImageData(0, 0, renderSize, renderSize);
+    const bitmap = [];
+
+    // Downsample with anti-aliasing
+    const scale = renderSize / this.cjkGridSize;
+    for (let y = 0; y < this.cjkGridSize; y++) {
+      bitmap[y] = [];
+      for (let x = 0; x < this.cjkGridSize; x++) {
+        // Sample a region from the high-res image
+        let totalBrightness = 0;
+        let sampleCount = 0;
+
+        const startX = Math.floor(x * scale);
+        const startY = Math.floor(y * scale);
+        const endX = Math.floor((x + 1) * scale);
+        const endY = Math.floor((y + 1) * scale);
+
+        for (let sy = startY; sy < endY && sy < renderSize; sy++) {
+          for (let sx = startX; sx < endX && sx < renderSize; sx++) {
+            const idx = (sy * renderSize + sx) * 4;
+            const r = imageData.data[idx];
+            const g = imageData.data[idx + 1];
+            const b = imageData.data[idx + 2];
+            totalBrightness += (r + g + b) / 3;
+            sampleCount++;
+          }
+        }
+
+        // Store inverted brightness for grayscale rendering
+        const avgBrightness = sampleCount > 0 ? totalBrightness / sampleCount : 255;
+        bitmap[y][x] = 255 - avgBrightness; // Inverted: 0=black (text), 255=white (background)
+      }
+    }
+
+    // Restore original canvas state
+    this.cjkCanvas.width = originalWidth;
+    this.cjkCanvas.height = originalHeight;
+    this.cjkContext.font = `${this.cjkFontSize}px sans-serif`;
+    this.cjkContext.textAlign = 'center';
+    this.cjkContext.textBaseline = 'middle';
+    this.cjkContext.fillStyle = 'white';
+
+    return bitmap;
+  }
+
+  /**
+   * Render character with ultra quality (2x resolution with grayscale)
+   * @param {string} char - Character to render
+   * @returns {number[][]} Grayscale grid (0=black, 255=white)
+   */
+  renderCharacterUltraQuality(char) {
+    // Ultra quality: render at 2x resolution
+    const renderScale = 2.0;
+    const renderSize = Math.floor(this.cjkFontSize * renderScale);
+
+    // Save original canvas state
+    const originalWidth = this.cjkCanvas.width;
+    const originalHeight = this.cjkCanvas.height;
+
+    // Temporarily resize canvas for ultra quality rendering
+    this.cjkCanvas.width = renderSize;
+    this.cjkCanvas.height = renderSize;
+    this.cjkContext.font = `${renderSize}px sans-serif`;
+    this.cjkContext.textAlign = 'center';
+    this.cjkContext.textBaseline = 'middle';
+    this.cjkContext.fillStyle = 'white';
+
+    // Clear and render
+    this.cjkContext.clearRect(0, 0, renderSize, renderSize);
+    this.cjkContext.fillText(char, renderSize / 2, renderSize / 2);
+
+    // Get pixel data
+    const imageData = this.cjkContext.getImageData(0, 0, renderSize, renderSize);
+    const bitmap = [];
+
+    // Advanced downsampling with Gaussian-like weighting
+    const scale = renderSize / this.cjkGridSize;
+    const kernelSize = 3; // 3x3 sampling kernel
+
+    for (let y = 0; y < this.cjkGridSize; y++) {
+      bitmap[y] = [];
+      for (let x = 0; x < this.cjkGridSize; x++) {
+        // Sample with weighted kernel
+        let weightedBrightness = 0;
+        let totalWeight = 0;
+
+        const centerX = (x + 0.5) * scale;
+        const centerY = (y + 0.5) * scale;
+
+        for (let ky = -kernelSize; ky <= kernelSize; ky++) {
+          for (let kx = -kernelSize; kx <= kernelSize; kx++) {
+            const sampleX = Math.floor(centerX + kx);
+            const sampleY = Math.floor(centerY + ky);
+
+            if (sampleX >= 0 && sampleX < renderSize && sampleY >= 0 && sampleY < renderSize) {
+              const idx = (sampleY * renderSize + sampleX) * 4;
+              const r = imageData.data[idx];
+              const g = imageData.data[idx + 1];
+              const b = imageData.data[idx + 2];
+              const brightness = (r + g + b) / 3;
+
+              // Gaussian-like weight (more weight to center)
+              const distance = Math.sqrt(kx * kx + ky * ky);
+              const weight = Math.exp(-distance * distance / 2);
+
+              weightedBrightness += brightness * weight;
+              totalWeight += weight;
+            }
+          }
+        }
+
+        // Store inverted brightness for grayscale rendering
+        const avgBrightness = totalWeight > 0 ? weightedBrightness / totalWeight : 255;
+        bitmap[y][x] = 255 - avgBrightness; // Inverted: 0=black (text), 255=white (background)
+      }
+    }
+
+    // Restore original canvas state
+    this.cjkCanvas.width = originalWidth;
+    this.cjkCanvas.height = originalHeight;
+    this.cjkContext.font = `${this.cjkFontSize}px sans-serif`;
+    this.cjkContext.textAlign = 'center';
+    this.cjkContext.textBaseline = 'middle';
+    this.cjkContext.fillStyle = 'white';
+
+    return bitmap;
+  }
+
+  /**
+   * Create placeholder grayscale grid for unsupported CJK characters
+   * @returns {number[][]} cjkGridSize x cjkGridSize grayscale grid (0=black, 255=white)
+   */
+  createCJKPlaceholder() {
+    const grid = [];
+    for (let y = 0; y < this.cjkGridSize; y++) {
+      grid[y] = [];
+      for (let x = 0; x < this.cjkGridSize; x++) {
+        // Create hollow box effect (border black=0, interior white=255)
+        grid[y][x] = (y === 0 || y === this.cjkGridSize - 1 || x === 0 || x === this.cjkGridSize - 1) ? 0 : 255;
+      }
+    }
+    return grid;
+  }
+
+  /**
+   * Upscale 7x5 bitmap (height x width) to cjkGridSize x cjkGridSize grayscale grid
+   * @param {number[][]} smallBitmap - 7x5 bitmap (7 rows, 5 columns, 0 or 1)
+   * @returns {number[][]} cjkGridSize x cjkGridSize grayscale grid (0=black, 255=white)
+   */
+  upscaleBitmap(smallBitmap) {
+    const upscaled = [];
+    const scaleX = this.cjkGridSize / 5;
+    const scaleY = this.cjkGridSize / 7;
+
+    for (let y = 0; y < this.cjkGridSize; y++) {
+      upscaled[y] = [];
+      const srcY = Math.floor(y / scaleY);
+      for (let x = 0; x < this.cjkGridSize; x++) {
+        const srcX = Math.floor(x / scaleX);
+        upscaled[y][x] = smallBitmap[srcY] && smallBitmap[srcY][srcX] ? 0 : 255;
+      }
+    }
+    return upscaled;
+  }
+
+  /**
+   * Convert grayscale grid (0-255) to ASCII string
+   * @param {number[][]} grid - Grayscale grid (0=black, 255=white)
+   * @returns {string} ASCII representation
+   */
+  gridToAscii(grid) {
+    const asciiLines = [];
+    for (let y = 0; y < grid.length; y++) {
+      let line = '';
+      for (let x = 0; x < grid[y].length; x++) {
+        const brightness = grid[y][x];
+        const charIndex = Math.floor(brightness / 255 * (this.brightnessChars.length - 1));
+        line += this.brightnessChars[charIndex] || ' ';
+      }
+      asciiLines.push(line);
+    }
+    return asciiLines.join('\n');
+  }
+
+  /**
+   * Render text using CJK character rendering
+   * @param {string} text - Text to render
+   * @returns {string} ASCII art representation
+   */
+  renderCJKText(text) {
+    const charWidth = this.cjkGridSize;
+    const charHeight = this.cjkGridSize;
+    const charSpacing = this.options.cjkCharSpacing;
+
+    // Calculate visual character count (surrogate pairs count as one)
+    let visualCharCount = 0;
+    for (let i = 0; i < text.length; i++) {
+      const codePoint = text.codePointAt(i);
+      visualCharCount++;
+      if (codePoint > 0xFFFF) {
+        i++; // Skip the second part of surrogate pair
+      }
+    }
+
+    // Calculate total width including spacing
+    const totalWidth = visualCharCount * (charWidth + charSpacing) - charSpacing;
+    const totalHeight = charHeight;
+
+    // Create 2D array for output (initialized to white background)
+    const outputGrid = [];
+    for (let y = 0; y < totalHeight; y++) {
+      outputGrid[y] = new Array(totalWidth).fill(255);
+    }
+
+    // Render each character (handling surrogate pairs correctly)
+    let charIndex = 0;
+    let visualCharIndex = 0;
+    while (charIndex < text.length) {
+      const codePoint = text.codePointAt(charIndex);
+      const char = codePoint > 0xFFFF ? String.fromCodePoint(codePoint) : text[charIndex];
+      let bitmap;
+
+      // Check if character is CJK
+      const isCJK = (codePoint >= 0x4E00 && codePoint <= 0x9FFF) ||
+                    (codePoint >= 0x3400 && codePoint <= 0x4DBF) ||
+                    (codePoint >= 0x20000 && codePoint <= 0x2A6DF) ||
+                    (codePoint >= 0xAC00 && codePoint <= 0xD7AF);
+
+      if (isCJK) {
+        // Generate or get cached CJK character bitmap
+        bitmap = this.generateCharacterBitmap(char);
+      } else {
+        // Non-CJK character: try bitmap font, then placeholder
+        const upperChar = char.toUpperCase();
+        if (this.bitmapFont[upperChar]) {
+          bitmap = this.upscaleBitmap(this.bitmapFont[upperChar]);
+        } else {
+          bitmap = this.createCJKPlaceholder();
+        }
+      }
+
+      const xOffset = visualCharIndex * (charWidth + charSpacing);
+
+      // Copy grayscale bitmap to output grid
+      for (let y = 0; y < charHeight; y++) {
+        for (let x = 0; x < charWidth; x++) {
+          outputGrid[y][xOffset + x] = bitmap[y][x];
+        }
+      }
+
+      // Advance indices
+      visualCharIndex++;
+      charIndex += codePoint > 0xFFFF ? 2 : 1;
+    }
+
+    // Convert grid to ASCII
+    return this.gridToAscii(outputGrid);
+  }
+
+  /**
    * Set character set
    * @param {string} charset - New character set
    */
@@ -596,6 +1042,48 @@ class AsciiRenderer {
   setDimensions(width, height) {
     this.options.width = width;
     this.options.height = height;
+  }
+
+  /**
+   * Set CJK rendering configuration
+   * @param {Object} config - CJK configuration
+   * @param {number} config.gridSize - CJK character grid size
+   * @param {number} config.fontSize - CJK font size for Canvas rendering
+   * @param {number} config.charSpacing - Spacing between CJK characters
+   */
+  setCJKConfig(config) {
+    if (config.gridSize !== undefined) {
+      this.options.cjkGridSize = config.gridSize;
+      this.cjkGridSize = config.gridSize;
+    }
+    if (config.fontSize !== undefined) {
+      this.options.cjkFontSize = config.fontSize;
+      this.cjkFontSize = config.fontSize;
+      // Re-initialize Canvas if in browser environment
+      if (typeof document !== 'undefined' && this.cjkContext) {
+        this.cjkCanvas.width = this.cjkFontSize;
+        this.cjkCanvas.height = this.cjkFontSize;
+        this.cjkContext.font = `${this.cjkFontSize}px sans-serif`;
+      }
+    }
+    if (config.charSpacing !== undefined) {
+      this.options.cjkCharSpacing = config.charSpacing;
+    }
+    if (config.renderQuality !== undefined) {
+      this.options.cjkRenderQuality = config.renderQuality;
+    }
+    if (config.cacheMaxSize !== undefined) {
+      this.options.cjkCacheMaxSize = config.cacheMaxSize;
+      this.cjkCacheMaxSize = config.cacheMaxSize;
+      // Trim cache if new size is smaller
+      while (this.cjkCacheOrder.length > this.cjkCacheMaxSize) {
+        const lruChar = this.cjkCacheOrder.shift();
+        delete this.cjkFontCache[lruChar];
+      }
+    }
+    // Clear font cache when configuration changes
+    this.cjkFontCache = {};
+    this.cjkCacheOrder = [];
   }
 }
 
