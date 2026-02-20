@@ -580,7 +580,7 @@ export class AsciiRenderer {
     const aspectRatio = options.aspectRatio ?? 2.0;
 
     const outputWidth = width;
-    const outputHeight = Math.floor(height / aspectRatio);
+    const outputHeight = Math.max(1, Math.floor(height / aspectRatio));
     const asciiLines = [];
 
     for (let row = 0; row < outputHeight; row++) {

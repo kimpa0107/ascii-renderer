@@ -181,11 +181,22 @@ class ASCIIApp {
    */
   async _handleImageUpload(event) {
     try {
+      const file = event.target?.files?.[0];
+      if (!file) {
+        return;
+      }
+      
       const asciiArt = await this.imageHandler.handleFileChange(event);
-      this.outputManager.setContent(asciiArt);
-      this.uiManager.showToast('Image rendered successfully!');
+      
+      if (asciiArt && asciiArt.length > 0) {
+        this.outputManager.setContent(asciiArt);
+        this.uiManager.showToast('Image rendered successfully!');
+      } else {
+        this.uiManager.showToast('Failed to generate ASCII art', 'error');
+      }
     } catch (error) {
-      this.uiManager.showToast(error.message, 'error');
+      console.error('Image upload error:', error);
+      this.uiManager.showToast(error.message || 'Failed to process image', 'error');
     }
   }
 

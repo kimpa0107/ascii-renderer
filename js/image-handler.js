@@ -75,6 +75,12 @@ export class ImageHandler {
       const { maxWidth, maxHeight } = this.renderer.options;
       const dimensions = this._calculateDimensions(img.width, img.height, maxWidth, maxHeight);
 
+      // Validate dimensions before setting canvas size
+      if (!dimensions.width || !dimensions.height || dimensions.width <= 0 || dimensions.height <= 0) {
+        reject(new Error('Invalid image dimensions'));
+        return;
+      }
+
       this.canvas.width = dimensions.width;
       this.canvas.height = dimensions.height;
 
@@ -99,13 +105,26 @@ export class ImageHandler {
    * @returns {{width: number, height: number}} Scaled dimensions
    */
   _calculateDimensions(width, height, maxWidth, maxHeight) {
-    const scale = Math.min(maxWidth / width, maxHeight / height);
-    if (scale >= 1) {
-      return { width: Math.floor(width), height: Math.floor(height) };
+    // Handle invalid dimensions
+    if (!width || !height || width <= 0 || height <= 0) {
+      return { width: maxWidth, height: maxHeight };
     }
+    
+    // Handle invalid max dimensions
+    if (!maxWidth || !maxHeight || maxWidth <= 0 || maxHeight <= 0) {
+      maxWidth = 200;
+      maxHeight = 120;
+    }
+    
+    const scale = Math.min(maxWidth / width, maxHeight / height);
+    
+    // Ensure minimum dimensions
+    const newWidth = Math.max(1, Math.floor(width * scale));
+    const newHeight = Math.max(1, Math.floor(height * scale));
+    
     return {
-      width: Math.floor(width * scale),
-      height: Math.floor(height * scale),
+      width: Math.min(newWidth, maxWidth),
+      height: Math.min(newHeight, maxHeight),
     };
   }
 
@@ -139,19 +158,28 @@ export class ImageHandler {
   /**
    * Handle file input change
    * @param {Event} event - File input change event
+   * @returns {Promise<string>} ASCII art
    */
   async handleFileChange(event) {
     const file = event.target.files[0];
-    if (!file) return;
+    if (!file) {
+      return Promise.resolve('');
+    }
 
     try {
       const asciiArt = await this.processFile(file);
-      this.onImageProcessed(asciiArt);
+      // Call the callback to update UI
+      if (this.onImageProcessed) {
+        this.onImageProcessed(asciiArt);
+      }
+      return asciiArt;
     } catch (error) {
       console.error('Image processing error:', error);
       throw error;
     } finally {
-      event.target.value = '';
+      if (event.target) {
+        event.target.value = '';
+      }
     }
   }
 }
