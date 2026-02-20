@@ -8,15 +8,15 @@ document.addEventListener('DOMContentLoaded', () => {
     width: 120,
     height: 24,
     font: 'simple',
-    cjkRenderQuality: 'high', // standard, high, ultra
-    cjkFontSize: 48,  // Increased for sharper rendering
-    cjkGridSize: 32,  // Increased for better detail
-    cjkContrast: 1.2, // Enhanced contrast for clearer characters
-    cjkGamma: 0.9,    // Gamma correction for better tonal range
-    imageContrast: 1.2, // Image contrast enhancement
-    imageGamma: 1.0,    // Image gamma correction
-    imageMaxWidth: 200, // Increased from 100 for larger image rendering
-    imageMaxHeight: 120, // Increased from 60 for larger image rendering
+    cjkRenderQuality: 'high',
+    cjkFontSize: 48,
+    cjkGridSize: 32,
+    cjkContrast: 1.2,
+    cjkGamma: 0.9,
+    imageContrast: 1.2,
+    imageGamma: 1.0,
+    imageMaxWidth: 200,
+    imageMaxHeight: 120,
   });
 
   // Get DOM elements
@@ -31,6 +31,26 @@ document.addEventListener('DOMContentLoaded', () => {
   const imageUpload = document.getElementById('image-upload');
   const outputDiv = document.getElementById('ascii-output');
   const exampleButtons = document.querySelectorAll('.example-btn');
+  const copyBtn = document.getElementById('copy-btn');
+  const downloadBtn = document.getElementById('download-btn');
+  const clearBtn = document.getElementById('clear-btn');
+  const toast = document.getElementById('toast');
+
+  let toastTimeout;
+
+  /**
+   * Show toast notification
+   */
+  function showToast(message, type = 'success') {
+    const toastMessage = toast.querySelector('.toast-message');
+    toastMessage.textContent = message;
+    toast.className = `toast ${type} show`;
+    
+    clearTimeout(toastTimeout);
+    toastTimeout = setTimeout(() => {
+      toast.classList.remove('show');
+    }, 3000);
+  }
 
   /**
    * Update renderer configuration from UI
@@ -43,33 +63,23 @@ document.addEventListener('DOMContentLoaded', () => {
 
     renderer.setDimensions(width, height);
     renderer.setFont(font);
-
-    // Update CJK configuration if quality changed
-    renderer.setCJKConfig({
-      renderQuality: quality
-    });
+    renderer.setCJKConfig({ renderQuality: quality });
   }
 
   /**
    * Count CJK characters in text
-   * @param {string} text - Text to check
-   * @returns {number} Count of CJK characters
    */
   function countCJKCharacters(text) {
     let count = 0;
     for (let i = 0; i < text.length; i++) {
       const codePoint = text.codePointAt(i);
-      // CJK Unified Ideographs + CJK Extensions + Hangul Syllables
-      if ((codePoint >= 0x4E00 && codePoint <= 0x9FFF) ||    // CJK Unified Ideographs
-          (codePoint >= 0x3400 && codePoint <= 0x4DBF) ||    // CJK Extension A
-          (codePoint >= 0x20000 && codePoint <= 0x2A6DF) ||  // CJK Extension B
-          (codePoint >= 0xAC00 && codePoint <= 0xD7AF)) {    // Hangul Syllables
+      if ((codePoint >= 0x4E00 && codePoint <= 0x9FFF) ||
+          (codePoint >= 0x3400 && codePoint <= 0x4DBF) ||
+          (codePoint >= 0x20000 && codePoint <= 0x2A6DF) ||
+          (codePoint >= 0xAC00 && codePoint <= 0xD7AF)) {
         count++;
       }
-      // Skip surrogate pairs
-      if (codePoint > 0xFFFF) {
-        i++;
-      }
+      if (codePoint > 0xFFFF) i++;
     }
     return count;
   }
@@ -88,11 +98,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
     try {
       const mode = renderMode.value;
-
-      // Check for CJK characters and log suggestion
       const cjkCount = countCJKCharacters(text);
       if (cjkCount > 0 && mode !== 'cjk') {
-        console.log(`Text contains ${cjkCount} CJK character(s). Consider using "CJK" mode for better rendering.`);
+        console.log(`Text contains ${cjkCount} CJK character(s). Consider using "CJK" mode.`);
       }
 
       const asciiArt = renderer.renderText(text, mode);
@@ -107,7 +115,6 @@ document.addEventListener('DOMContentLoaded', () => {
    * Handle image rendering
    */
   function renderImage() {
-    // Trigger file selection
     imageUpload.click();
   }
 
@@ -122,17 +129,14 @@ document.addEventListener('DOMContentLoaded', () => {
     reader.onload = function(e) {
       const img = new Image();
       img.onload = function() {
-        // Create canvas to process image
         const canvas = document.createElement('canvas');
         const ctx = canvas.getContext('2d');
 
-        // Get max dimensions from renderer options
         const maxWidth = renderer.options.imageMaxWidth || 200;
         const maxHeight = renderer.options.imageMaxHeight || 120;
         let width = img.width;
         let height = img.height;
 
-        // Maintain aspect ratio while fitting within max dimensions
         const scale = Math.min(maxWidth / width, maxHeight / height);
         if (scale < 1) {
           width = width * scale;
@@ -142,42 +146,91 @@ document.addEventListener('DOMContentLoaded', () => {
         canvas.width = Math.floor(width);
         canvas.height = Math.floor(height);
 
-        // Enable image smoothing for better quality
         ctx.imageSmoothingEnabled = true;
         ctx.imageSmoothingQuality = 'high';
-
-        // Draw image on canvas with high quality
         ctx.drawImage(img, 0, 0, Math.floor(width), Math.floor(height));
 
-        // Get image data
         const imageData = ctx.getImageData(0, 0, Math.floor(width), Math.floor(height));
-
-        // Update renderer dimensions to match image
         renderer.setDimensions(Math.floor(width), Math.floor(height));
 
-        // Convert to ASCII with enhanced quality options
         const asciiArt = renderer.renderImage(imageData, {
           contrast: renderer.options.imageContrast,
           gamma: renderer.options.imageGamma,
-          useLuminance: true, // Use perceptual luminance for better quality
-          sampleSize: 1, // Full resolution sampling (no downsampling)
-          aspectRatio: 2.0 // Correct for character cell aspect ratio (chars are ~2x taller than wide)
+          useLuminance: true,
+          sampleSize: 1,
+          aspectRatio: 2.0
         });
         outputDiv.textContent = asciiArt;
+        showToast('Image rendered successfully!');
       };
       img.src = e.target.result;
     };
     reader.readAsDataURL(file);
-
-    // Reset file input so same file can be selected again
     event.target.value = '';
+  }
+
+  /**
+   * Copy output to clipboard
+   */
+  async function copyToClipboard() {
+    const content = outputDiv.textContent;
+    if (!content || content === 'Render output will appear here...') {
+      showToast('Nothing to copy!', 'error');
+      return;
+    }
+
+    try {
+      await navigator.clipboard.writeText(content);
+      showToast('Copied to clipboard!');
+    } catch (err) {
+      const textarea = document.createElement('textarea');
+      textarea.value = content;
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+      showToast('Copied to clipboard!');
+    }
+  }
+
+  /**
+   * Download output as text file
+   */
+  function downloadAsText() {
+    const content = outputDiv.textContent;
+    if (!content || content === 'Render output will appear here...') {
+      showToast('Nothing to download!', 'error');
+      return;
+    }
+
+    const blob = new Blob([content], { type: 'text/plain' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `ascii-art-${Date.now()}.txt`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    showToast('Downloaded!');
+  }
+
+  /**
+   * Clear output
+   */
+  function clearOutput() {
+    outputDiv.textContent = 'Render output will appear here...';
+    textInput.value = '';
+    showToast('Output cleared');
   }
 
   // Event listeners
   renderBtn.addEventListener('click', renderText);
   imageBtn.addEventListener('click', renderImage);
+  copyBtn.addEventListener('click', copyToClipboard);
+  downloadBtn.addEventListener('click', downloadAsText);
+  clearBtn.addEventListener('click', clearOutput);
 
-  // Render on Enter key in textarea (but not Shift+Enter)
   textInput.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
@@ -185,24 +238,19 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
-  // Render on any configuration change
   fontSelect.addEventListener('change', renderText);
   renderMode.addEventListener('change', renderText);
   widthInput.addEventListener('change', renderText);
   heightInput.addEventListener('input', renderText);
 
-  // Example buttons
   exampleButtons.forEach(button => {
     button.addEventListener('click', () => {
-      const exampleText = button.getAttribute('data-text');
-      textInput.value = exampleText;
+      textInput.value = button.getAttribute('data-text');
       renderText();
     });
   });
 
-  // Image upload handling
   imageUpload.addEventListener('change', handleImageUpload);
 
-  // Initial render
   renderText();
 });
