@@ -111,6 +111,7 @@ class ASCIIApp {
     this.elements['text-input'].addEventListener('keydown', (e) => this._handleKeydown(e));
     this.elements['font-select'].addEventListener('change', () => this._render());
     this.elements['render-mode'].addEventListener('change', () => this._render());
+    this.elements['cjk-quality'].addEventListener('change', () => this._render());
     this.elements['width-input'].addEventListener('change', () => this._render());
     this.elements['height-input'].addEventListener('input', () => this._render());
 
