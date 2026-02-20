@@ -78,12 +78,13 @@
       overflow: hidden;
       border-radius: 12px;
       border: 1px solid var(--border-color);
+      background: var(--output-bg);
     }
 
     #ascii-output {
       white-space: pre;
       font-family: "SF Mono", "Fira Code", "Roboto Mono", "Source Code Pro", monospace;
-      background: var(--output-bg);
+      background: transparent;
       padding: 1.5rem;
       overflow: auto;
       font-size: 11px;
@@ -397,6 +398,56 @@
     .toast.success .toast-icon {
       color: var(--secondary-color);
     }
+
+    /* Play button active state */
+    #play-btn.playing {
+      background: var(--primary-color);
+      color: white;
+      border-color: var(--primary-color);
+    }
+
+    #play-btn.playing svg {
+      fill: white;
+      stroke: white;
+    }
+
+    /* Marquee animation - scroll from current position to left */
+    @keyframes marquee-scroll {
+      0% {
+        transform: translateX(0);
+      }
+      100% {
+        transform: translateX(-100%);
+      }
+    }
+    
+    /* Marquee animation - enter from right */
+    @keyframes marquee-enter {
+      0% {
+        transform: translateX(100%);
+      }
+      100% {
+        transform: translateX(-100%);
+      }
+    }
+
+    .marquee-active {
+      overflow: hidden !important;
+    }
+
+    .marquee-active .output-wrapper {
+      overflow: hidden;
+      background: var(--output-bg);
+    }
+
+    .marquee-active .marquee-content {
+      display: inline-block;
+      white-space: pre;
+      animation: marquee-enter var(--marquee-speed, 10s) linear infinite;
+      padding-left: 3rem;
+      padding-right: 3rem;
+      box-sizing: border-box;
+    }
   </style>
   <link rel="stylesheet" href="css/dropdown.css">
 </head>
@@ -499,6 +550,11 @@
         <div class="output-header">
           <div class="panel-title">Output</div>
           <div class="output-actions">
+            <button class="btn-icon" id="play-btn" title="Play animation">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2">
+                <polygon points="5 3 19 12 5 21 5 3"></polygon>
+              </svg>
+            </button>
             <button class="btn-icon" id="copy-btn" title="Copy to clipboard">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>

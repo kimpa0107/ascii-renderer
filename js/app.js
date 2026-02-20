@@ -53,6 +53,7 @@ class ASCIIApp {
       'image-btn',
       'image-upload',
       'ascii-output',
+      'play-btn',
       'copy-btn',
       'download-btn',
       'clear-btn',
@@ -68,6 +69,10 @@ class ASCIIApp {
 
     // Initialize custom dropdowns
     this.dropdowns = initDropdowns('select.custom-select');
+    
+    // Marquee animation state
+    this.isMarqueePlaying = false;
+    this.marqueeInterval = null;
   }
 
   /**
@@ -107,6 +112,7 @@ class ASCIIApp {
     this.elements['image-upload'].addEventListener('change', (e) => this._handleImageUpload(e));
 
     // Output actions
+    this.elements['play-btn'].addEventListener('click', () => this._toggleMarquee());
     this.elements['copy-btn'].addEventListener('click', () => this._copyOutput());
     this.elements['download-btn'].addEventListener('click', () => this._downloadOutput());
     this.elements['clear-btn'].addEventListener('click', () => this._clearOutput());
@@ -144,6 +150,11 @@ class ASCIIApp {
    */
   _render() {
     this._updateRendererConfig();
+
+    // Stop marquee animation if playing
+    if (this.isMarqueePlaying) {
+      this._stopMarquee();
+    }
 
     const text = this.elements['text-input'].value.trim();
     if (!text) {
@@ -235,6 +246,11 @@ class ASCIIApp {
    * Clear output
    */
   _clearOutput() {
+    // Stop marquee animation if playing
+    if (this.isMarqueePlaying) {
+      this._stopMarquee();
+    }
+    
     this.outputManager.clear();
     this.elements['text-input'].value = '';
     this.uiManager.showToast('Output cleared');
@@ -256,9 +272,131 @@ class ASCIIApp {
    * @param {HTMLElement} button - Example button
    */
   _loadExample(button) {
+    // Stop marquee animation if playing
+    if (this.isMarqueePlaying) {
+      this._stopMarquee();
+    }
+    
     const text = button.getAttribute('data-text');
     this.elements['text-input'].value = text;
     this._render();
+  }
+
+  /**
+   * Toggle marquee animation
+   */
+  _toggleMarquee() {
+    if (this.isMarqueePlaying) {
+      this._stopMarquee();
+    } else {
+      this._startMarquee();
+    }
+  }
+
+  /**
+   * Start marquee animation
+   */
+  _startMarquee() {
+    const output = this.elements['ascii-output'];
+    const playBtn = this.elements['play-btn'];
+    const wrapper = output.parentElement;
+
+    if (!output || !wrapper) return;
+
+    const content = output.textContent;
+    if (!content || content === 'Render output will appear here...') {
+      this.uiManager.showToast('Please render some text first', 'error');
+      return;
+    }
+
+    this.isMarqueePlaying = true;
+    playBtn.classList.add('playing');
+    playBtn.setAttribute('title', 'Stop animation');
+
+    // Update play button icon to pause
+    playBtn.innerHTML = `
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2">
+        <rect x="6" y="4" width="4" height="16"></rect>
+        <rect x="14" y="4" width="4" height="16"></rect>
+      </svg>
+    `;
+
+    // Save original content and create marquee structure
+    const originalContent = output.innerHTML;
+    output.setAttribute('data-original-content', originalContent);
+    
+    // Create marquee content wrapper with single content (no duplication)
+    output.innerHTML = `<div class="marquee-content">${originalContent}</div>`;
+
+    // Calculate animation speed based on content width
+    const lines = content.split('\n');
+    const maxLineWidth = Math.max(...lines.map(line => line.length));
+    
+    const baseSpeed = 8;
+    const widthFactor = Math.max(0, (maxLineWidth - 50) * 0.05);
+    const speed = Math.max(3, Math.min(20, baseSpeed + widthFactor));
+    
+    output.style.setProperty('--marquee-speed', `${speed}s`);
+
+    // First scroll: from current position to left (one time)
+    const marqueeContent = output.querySelector('.marquee-content');
+    if (marqueeContent) {
+      // First animation: scroll from current position
+      marqueeContent.style.animation = `marquee-scroll ${speed}s linear forwards`;
+      
+      // After first scroll completes, switch to enter animation with a small delay
+      marqueeContent.addEventListener('animationend', () => {
+        if (this.isMarqueePlaying) {
+          // Reset position briefly before entering from right
+          marqueeContent.style.animation = 'none';
+          marqueeContent.offsetHeight; // Trigger reflow
+          marqueeContent.style.animation = `marquee-enter ${speed}s linear infinite`;
+        }
+      }, { once: true });
+    }
+
+    // Add marquee class
+    wrapper.parentElement.classList.add('marquee-active');
+
+    this.uiManager.showToast('Animation started', 'success');
+  }
+
+  /**
+   * Stop marquee animation
+   */
+  _stopMarquee() {
+    const output = this.elements['ascii-output'];
+    const playBtn = this.elements['play-btn'];
+    const wrapper = output.parentElement;
+
+    if (!output || !wrapper) return;
+
+    this.isMarqueePlaying = false;
+    playBtn.classList.remove('playing');
+    playBtn.setAttribute('title', 'Play animation');
+
+    // Restore play button icon
+    playBtn.innerHTML = `
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2">
+        <polygon points="5 3 19 12 5 21 5 3"></polygon>
+      </svg>
+    `;
+
+    // Remove marquee class
+    wrapper.parentElement.classList.remove('marquee-active');
+
+    // Restore original content
+    const originalContent = output.getAttribute('data-original-content');
+    if (originalContent) {
+      output.innerHTML = originalContent;
+      output.removeAttribute('data-original-content');
+    }
+
+    // Reset styles
+    output.style.removeProperty('--marquee-speed');
+    output.style.animation = '';
+
+    this.uiManager.showToast('Animation stopped', 'success');
   }
 }
 
