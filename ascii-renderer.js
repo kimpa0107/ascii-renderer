@@ -26,6 +26,10 @@ class AsciiRenderer {
       cjkCacheMaxSize: options.cjkCacheMaxSize || 1000, // Increased cache for better performance
       cjkContrast: options.cjkContrast || 1.2, // Contrast enhancement factor
       cjkGamma: options.cjkGamma || 0.9, // Gamma correction for better tonal range
+      imageContrast: options.imageContrast || 1.2, // Image contrast enhancement
+      imageGamma: options.imageGamma || 1.0, // Image gamma correction
+      imageMaxWidth: options.imageMaxWidth || 200, // Maximum image width for ASCII rendering (increased from 100)
+      imageMaxHeight: options.imageMaxHeight || 120, // Maximum image height for ASCII rendering (increased from 60)
       ...options
     };
 
@@ -601,25 +605,74 @@ class AsciiRenderer {
   /**
    * Convert image data to ASCII art
    * @param {ImageData} imageData - Image data from canvas
+   * @param {Object} options - Rendering options
+   * @param {number} options.contrast - Contrast enhancement (0.5-2.0, default 1.2)
+   * @param {number} options.gamma - Gamma correction (0.5-1.5, default 1.0)
+   * @param {boolean} options.useLuminance - Use perceptual luminance instead of average (default true)
+   * @param {number} options.sampleSize - Pixel sampling size for anti-aliasing (1-4, default 1)
+   * @param {number} options.aspectRatio - Character aspect ratio correction (default 2.0, meaning chars are ~2x taller than wide)
    * @returns {string} ASCII art representation
    */
-  renderImage(imageData) {
+  renderImage(imageData, options = {}) {
     const { width, height } = imageData;
+    const contrast = options.contrast !== undefined ? options.contrast : (this.options.imageContrast || 1.2);
+    const gamma = options.gamma !== undefined ? options.gamma : (this.options.imageGamma || 1.0);
+    const useLuminance = options.useLuminance !== undefined ? options.useLuminance : true;
+    const sampleSize = options.sampleSize || 1;
+    const aspectRatio = options.aspectRatio !== undefined ? options.aspectRatio : 2.0; // Character is ~2x taller than wide
+
+    // Apply aspect ratio correction: sample more vertical pixels per character row
+    // This reduces the number of output rows to compensate for tall characters
+    const outputWidth = width;
+    const outputHeight = Math.floor(height / aspectRatio);
+
     const asciiLines = [];
 
-    for (let y = 0; y < height; y += 2) { // Skip every other row for aspect ratio
+    for (let row = 0; row < outputHeight; row++) {
       let line = '';
-      for (let x = 0; x < width; x++) {
-        const idx = (y * width + x) * 4;
-        const r = imageData.data[idx];
-        const g = imageData.data[idx + 1];
-        const b = imageData.data[idx + 2];
+      // Map output row back to image y-coordinate (sample multiple rows)
+      const yStart = Math.floor(row * aspectRatio);
+      const yEnd = Math.min(height, yStart + Math.floor(aspectRatio));
+      
+      for (let x = 0; x < outputWidth; x++) {
+        // Sample a region for this character cell
+        let totalR = 0, totalG = 0, totalB = 0;
+        let sampleCount = 0;
 
-        // Calculate brightness (0-255)
-        const brightness = (r + g + b) / 3;
+        for (let y = yStart; y < yEnd; y++) {
+          const idx = (y * width + x) * 4;
+          totalR += imageData.data[idx];
+          totalG += imageData.data[idx + 1];
+          totalB += imageData.data[idx + 2];
+          sampleCount++;
+        }
 
-        // Map brightness to character
-        const charIndex = Math.floor(brightness / 255 * (this.brightnessChars.length - 1));
+        // Average the sampled pixels
+        const r = totalR / sampleCount;
+        const g = totalG / sampleCount;
+        const b = totalB / sampleCount;
+
+        // Calculate brightness using perceptual luminance formula or simple average
+        let brightness;
+        if (useLuminance) {
+          // ITU-R BT.601 luminance formula for better perceptual accuracy
+          brightness = 0.299 * r + 0.587 * g + 0.114 * b;
+        } else {
+          brightness = (r + g + b) / 3;
+        }
+
+        // Apply contrast enhancement
+        brightness = ((brightness / 255 - 0.5) * contrast + 0.5) * 255;
+        brightness = Math.max(0, Math.min(255, brightness));
+
+        // Apply gamma correction
+        brightness = 255 * Math.pow(brightness / 255, gamma);
+
+        // Map brightness to character with higher precision
+        const charIndex = Math.min(
+          this.brightnessChars.length - 1,
+          Math.max(0, Math.floor(brightness / 255 * (this.brightnessChars.length - 1) + 0.5))
+        );
         line += this.brightnessChars[charIndex] || ' ';
       }
       asciiLines.push(line);

@@ -13,6 +13,10 @@ document.addEventListener('DOMContentLoaded', () => {
     cjkGridSize: 32,  // Increased for better detail
     cjkContrast: 1.2, // Enhanced contrast for clearer characters
     cjkGamma: 0.9,    // Gamma correction for better tonal range
+    imageContrast: 1.2, // Image contrast enhancement
+    imageGamma: 1.0,    // Image gamma correction
+    imageMaxWidth: 200, // Increased from 100 for larger image rendering
+    imageMaxHeight: 120, // Increased from 60 for larger image rendering
   });
 
   // Get DOM elements
@@ -122,36 +126,43 @@ document.addEventListener('DOMContentLoaded', () => {
         const canvas = document.createElement('canvas');
         const ctx = canvas.getContext('2d');
 
-        // Set canvas dimensions (resize for ASCII art)
-        const maxWidth = 100;
-        const maxHeight = 60;
+        // Get max dimensions from renderer options
+        const maxWidth = renderer.options.imageMaxWidth || 200;
+        const maxHeight = renderer.options.imageMaxHeight || 120;
         let width = img.width;
         let height = img.height;
 
         // Maintain aspect ratio while fitting within max dimensions
-        if (width > maxWidth) {
-          height = (maxWidth / width) * height;
-          width = maxWidth;
-        }
-        if (height > maxHeight) {
-          width = (maxHeight / height) * width;
-          height = maxHeight;
+        const scale = Math.min(maxWidth / width, maxHeight / height);
+        if (scale < 1) {
+          width = width * scale;
+          height = height * scale;
         }
 
-        canvas.width = width;
-        canvas.height = height;
+        canvas.width = Math.floor(width);
+        canvas.height = Math.floor(height);
 
-        // Draw image on canvas
-        ctx.drawImage(img, 0, 0, width, height);
+        // Enable image smoothing for better quality
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+
+        // Draw image on canvas with high quality
+        ctx.drawImage(img, 0, 0, Math.floor(width), Math.floor(height));
 
         // Get image data
-        const imageData = ctx.getImageData(0, 0, width, height);
+        const imageData = ctx.getImageData(0, 0, Math.floor(width), Math.floor(height));
 
         // Update renderer dimensions to match image
-        renderer.setDimensions(width, height);
+        renderer.setDimensions(Math.floor(width), Math.floor(height));
 
-        // Convert to ASCII
-        const asciiArt = renderer.renderImage(imageData);
+        // Convert to ASCII with enhanced quality options
+        const asciiArt = renderer.renderImage(imageData, {
+          contrast: renderer.options.imageContrast,
+          gamma: renderer.options.imageGamma,
+          useLuminance: true, // Use perceptual luminance for better quality
+          sampleSize: 1, // Full resolution sampling (no downsampling)
+          aspectRatio: 2.0 // Correct for character cell aspect ratio (chars are ~2x taller than wide)
+        });
         outputDiv.textContent = asciiArt;
       };
       img.src = e.target.result;
