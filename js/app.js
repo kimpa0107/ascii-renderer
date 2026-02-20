@@ -7,6 +7,7 @@ import { CONFIG, RENDER_MODES } from './config.js';
 import { countCJKCharacters, containsCJK, downloadText, copyToClipboard } from './utils.js';
 import { UIManager, OutputManager } from './ui.js';
 import { ImageHandler } from './image-handler.js';
+import { initDropdowns } from './dropdown.js';
 
 /**
  * Main Application Class
@@ -64,6 +65,9 @@ class ASCIIApp {
     }
 
     this.elements.exampleButtons = document.querySelectorAll('.example-btn');
+
+    // Initialize custom dropdowns
+    this.dropdowns = initDropdowns('select.custom-select');
   }
 
   /**

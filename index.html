@@ -398,6 +398,7 @@
       color: var(--secondary-color);
     }
   </style>
+  <link rel="stylesheet" href="css/dropdown.css">
 </head>
 <body>
   <div class="container">
@@ -418,7 +419,7 @@
         <div class="input-row">
           <div class="form-group">
             <label for="font-select">Font Style</label>
-            <select id="font-select">
+            <select id="font-select" class="custom-select">
               <option value="simple">Simple</option>
               <option value="block">Block</option>
               <option value="detailed">Detailed</option>
@@ -429,7 +430,7 @@
 
           <div class="form-group">
             <label for="render-mode">Render Mode</label>
-            <select id="render-mode">
+            <select id="render-mode" class="custom-select">
               <option value="auto">Auto</option>
               <option value="bitmap">Bitmap</option>
               <option value="cjk">CJK</option>
@@ -441,7 +442,7 @@
         <div class="input-row">
           <div class="form-group">
             <label for="cjk-quality">CJK Quality <span>(for CJK mode)</span></label>
-            <select id="cjk-quality">
+            <select id="cjk-quality" class="custom-select">
               <option value="standard">Standard</option>
               <option value="high" selected>High</option>
               <option value="ultra">Ultra</option>
