@@ -91,9 +91,10 @@ export class AsciiRenderer {
 
   /**
    * Get CJK font stack
+   * @param {number} [fontSize] - Optional font size (defaults to this.cjkFontSize)
    * @returns {string} Font stack
    */
-  _getCJKFont() {
+  _getCJKFont(fontSize = this.cjkFontSize) {
     const fonts = [
       'PingFang SC',
       'PingFang TC',
@@ -111,7 +112,7 @@ export class AsciiRenderer {
       'SimSun',
       'sans-serif',
     ];
-    return `${this.cjkFontSize}px "${fonts.join('", "')}"`;
+    return `${fontSize}px ${fonts.map(f => `"${f}"`).join(', ')}`;
   }
 
   /**
@@ -140,14 +141,18 @@ export class AsciiRenderer {
    * @param {Object} config - CJK config
    */
   setCJKConfig(config) {
-    if (config.renderQuality) {
+    if (config.renderQuality && this.options.cjkRenderQuality !== config.renderQuality) {
       this.options.cjkRenderQuality = config.renderQuality;
+      // Clear cache when quality changes to ensure re-rendering with new quality
+      this.clearCJKCache();
     }
     if (config.contrast) {
       this.options.cjkContrast = config.contrast;
+      this.clearCJKCache();
     }
     if (config.gamma) {
       this.options.cjkGamma = config.gamma;
+      this.clearCJKCache();
     }
   }
 
@@ -400,8 +405,16 @@ export class AsciiRenderer {
    * @returns {number[][]} Grayscale grid
    */
   _renderCharacterStandard(char) {
-    this.cjkContext.clearRect(0, 0, this.cjkFontSize, this.cjkFontSize);
-    this.cjkContext.fillText(char, this.cjkFontSize / 2, this.cjkFontSize / 2);
+    const padding = Math.floor(this.cjkFontSize * 0.1); // 10% padding
+    const innerSize = Math.floor(this.cjkFontSize * 0.8); // 80% of original size
+
+    this.cjkContext.fillStyle = '#000000';
+    this.cjkContext.fillRect(0, 0, this.cjkFontSize, this.cjkFontSize);
+    this.cjkContext.fillStyle = '#FFFFFF';
+    this.cjkContext.font = `${innerSize}px "PingFang SC", "Noto Sans CJK SC", "Malgun Gothic", sans-serif`;
+    this.cjkContext.textAlign = 'center';
+    this.cjkContext.textBaseline = 'middle';
+    this.cjkContext.fillText(char, this.cjkFontSize / 2, this.cjkFontSize / 2 + innerSize * 0.05);
 
     const imageData = this.cjkContext.getImageData(0, 0, this.cjkFontSize, this.cjkFontSize);
     return this._processImageData(imageData);
@@ -415,6 +428,8 @@ export class AsciiRenderer {
   _renderCharacterHighQuality(char) {
     const renderScale = 2.5;
     const renderSize = Math.floor(this.cjkFontSize * renderScale);
+    const padding = Math.floor(renderSize * 0.1); // 10% padding to prevent clipping
+    const innerSize = renderSize - padding * 2;
 
     // Save state
     const origWidth = this.cjkCanvas.width;
@@ -424,11 +439,15 @@ export class AsciiRenderer {
     // Resize for high quality
     this.cjkCanvas.width = renderSize;
     this.cjkCanvas.height = renderSize;
-    this.cjkContext.font = `${renderSize}px sans-serif`;
+    this.cjkContext.font = `${innerSize}px "PingFang SC", "Noto Sans CJK SC", "Malgun Gothic", sans-serif`;
 
-    // Render
-    this.cjkContext.clearRect(0, 0, renderSize, renderSize);
-    this.cjkContext.fillText(char, renderSize / 2, renderSize / 2);
+    // Render with black background and white text
+    this.cjkContext.fillStyle = '#000000';
+    this.cjkContext.fillRect(0, 0, renderSize, renderSize);
+    this.cjkContext.fillStyle = '#FFFFFF';
+    this.cjkContext.textAlign = 'center';
+    this.cjkContext.textBaseline = 'middle';
+    this.cjkContext.fillText(char, renderSize / 2, renderSize / 2 + innerSize * 0.05);
 
     const imageData = this.cjkContext.getImageData(0, 0, renderSize, renderSize);
 
@@ -446,7 +465,37 @@ export class AsciiRenderer {
    * @returns {number[][]} Grayscale grid
    */
   _renderCharacterUltra(char) {
-    return this._renderCharacterHighQuality(char);
+    const renderScale = 4.0; // Higher scale for ultra quality
+    const renderSize = Math.floor(this.cjkFontSize * renderScale);
+    const padding = Math.floor(renderSize * 0.1);
+    const innerSize = renderSize - padding * 2;
+
+    // Save state
+    const origWidth = this.cjkCanvas.width;
+    const origHeight = this.cjkCanvas.height;
+    const origFont = this.cjkContext.font;
+
+    // Resize for ultra quality
+    this.cjkCanvas.width = renderSize;
+    this.cjkCanvas.height = renderSize;
+    this.cjkContext.font = `${innerSize}px "PingFang SC", "Noto Sans CJK SC", "Malgun Gothic", sans-serif`;
+
+    // Render with black background and white text
+    this.cjkContext.fillStyle = '#000000';
+    this.cjkContext.fillRect(0, 0, renderSize, renderSize);
+    this.cjkContext.fillStyle = '#FFFFFF';
+    this.cjkContext.textAlign = 'center';
+    this.cjkContext.textBaseline = 'middle';
+    this.cjkContext.fillText(char, renderSize / 2, renderSize / 2 + innerSize * 0.05);
+
+    const imageData = this.cjkContext.getImageData(0, 0, renderSize, renderSize);
+
+    // Restore state
+    this.cjkCanvas.width = origWidth;
+    this.cjkCanvas.height = origHeight;
+    this.cjkContext.font = origFont;
+
+    return this._processImageData(imageData);
   }
 
   /**
