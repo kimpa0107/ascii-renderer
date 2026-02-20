@@ -16,14 +16,16 @@ class AsciiRenderer {
   constructor(options = {}) {
     this.options = {
       charset: options.charset || '@#%&*+=-:. ',
-      width: options.width || 120,  // Increased from 80 for better CJK display
+      width: options.width || 120,
       height: options.height || 24,
       font: options.font || 'simple',
-      cjkGridSize: options.cjkGridSize || 24,  // CJK character grid size (increased from 16)
-      cjkFontSize: options.cjkFontSize || 24,  // CJK font size for Canvas rendering
-      cjkCharSpacing: options.cjkCharSpacing || Math.max(1, Math.floor((options.cjkGridSize || 24) / 12)), // Spacing between CJK characters
-      cjkRenderQuality: options.cjkRenderQuality || 'standard', // 'standard', 'high', 'ultra'
-      cjkCacheMaxSize: options.cjkCacheMaxSize || 500, // Maximum number of cached character bitmaps
+      cjkGridSize: options.cjkGridSize || 32,  // Increased from 24 to 32 for better CJK detail
+      cjkFontSize: options.cjkFontSize || 48,  // Increased from 24 to 48 for sharper rendering
+      cjkCharSpacing: options.cjkCharSpacing || Math.max(2, Math.floor((options.cjkGridSize || 32) / 10)), // Improved spacing
+      cjkRenderQuality: options.cjkRenderQuality || 'high', // Default to 'high' quality
+      cjkCacheMaxSize: options.cjkCacheMaxSize || 1000, // Increased cache for better performance
+      cjkContrast: options.cjkContrast || 1.2, // Contrast enhancement factor
+      cjkGamma: options.cjkGamma || 0.9, // Gamma correction for better tonal range
       ...options
     };
 
@@ -59,10 +61,14 @@ class AsciiRenderer {
       this.cjkCanvas.width = this.cjkFontSize;
       this.cjkCanvas.height = this.cjkFontSize;
       this.cjkContext = this.cjkCanvas.getContext('2d');
-      this.cjkContext.font = `${this.cjkFontSize}px "PingFang SC", "Microsoft YaHei", "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans CJK SC", sans-serif`;
+      // Enhanced font stack with better CJK font prioritization
+      this.cjkContext.font = `${this.cjkFontSize}px "PingFang SC", "PingFang TC", "PingFang HK", "Noto Sans CJK SC", "Noto Sans CJK TC", "Noto Sans CJK HK", "Noto Sans CJK JP", "Microsoft YaHei", "Malgun Gothic", "Apple SD Gothic Neo", "Yu Gothic", "Meiryo", "SimHei", "SimSun", "sans-serif"`;
       this.cjkContext.textAlign = 'center';
       this.cjkContext.textBaseline = 'middle';
       this.cjkContext.fillStyle = 'white';
+      // Enable anti-aliasing for smoother rendering
+      this.cjkContext.imageSmoothingEnabled = true;
+      this.cjkContext.imageSmoothingQuality = 'high';
     }
 
     // 5x7 bitmap font for uppercase letters
@@ -704,24 +710,47 @@ class AsciiRenderer {
     const imageData = this.cjkContext.getImageData(0, 0, this.cjkFontSize, this.cjkFontSize);
     const bitmap = [];
 
-    // Convert to bitmap with simple thresholding
-    // Map grid coordinates to font size coordinates
+    // Convert to bitmap with contrast and gamma correction
     const scaleX = this.cjkFontSize / this.cjkGridSize;
     const scaleY = this.cjkFontSize / this.cjkGridSize;
+    const contrast = this.options.cjkContrast;
+    const gamma = this.options.cjkGamma;
 
     for (let y = 0; y < this.cjkGridSize; y++) {
       bitmap[y] = [];
       for (let x = 0; x < this.cjkGridSize; x++) {
-        // Map grid coordinate to image coordinate using nearest neighbor
-        const srcX = Math.floor(x * scaleX);
-        const srcY = Math.floor(y * scaleY);
-        const idx = (srcY * this.cjkFontSize + srcX) * 4;
-        const r = imageData.data[idx];
-        const g = imageData.data[idx + 1];
-        const b = imageData.data[idx + 2];
-        // Calculate brightness and invert (white text -> low value, black background -> high value)
-        const brightness = (r + g + b) / 3;
-        bitmap[y][x] = 255 - brightness; // Inverted: 0=black (text), 255=white (background)
+        // Map grid coordinate to image coordinate using bilinear interpolation
+        const srcX = x * scaleX;
+        const srcY = y * scaleY;
+        const x0 = Math.floor(srcX);
+        const y0 = Math.floor(srcY);
+        const x1 = Math.min(this.cjkFontSize - 1, x0 + 1);
+        const y1 = Math.min(this.cjkFontSize - 1, y0 + 1);
+        const wx = srcX - x0;
+        const wy = srcY - y0;
+
+        // Get brightness at four corners
+        const getBrightness = (px, py) => {
+          const idx = (py * this.cjkFontSize + px) * 4;
+          return (imageData.data[idx] + imageData.data[idx + 1] + imageData.data[idx + 2]) / 3;
+        };
+
+        // Bilinear interpolation for smoother sampling
+        const brightness =
+          (1 - wx) * (1 - wy) * getBrightness(x0, y0) +
+          wx * (1 - wy) * getBrightness(x1, y0) +
+          (1 - wx) * wy * getBrightness(x0, y1) +
+          wx * wy * getBrightness(x1, y1);
+
+        // Apply contrast enhancement
+        let adjusted = ((brightness / 255 - 0.5) * contrast + 0.5) * 255;
+        adjusted = Math.max(0, Math.min(255, adjusted));
+
+        // Apply gamma correction
+        adjusted = 255 * Math.pow(adjusted / 255, gamma);
+
+        // Invert: text should be dark (low value), background light (high value)
+        bitmap[y][x] = 255 - Math.floor(adjusted);
       }
     }
 
@@ -734,8 +763,8 @@ class AsciiRenderer {
    * @returns {number[][]} Grayscale grid (0=black, 255=white)
    */
   renderCharacterHighQuality(char) {
-    // For high quality, render at 2.0x resolution then downsample
-    const renderScale = 2.0;
+    // High quality: render at 2.5x resolution then downsample
+    const renderScale = 2.5;
     const renderSize = Math.floor(this.cjkFontSize * renderScale);
 
     // Save original canvas state
@@ -745,10 +774,12 @@ class AsciiRenderer {
     // Temporarily resize canvas for high quality rendering
     this.cjkCanvas.width = renderSize;
     this.cjkCanvas.height = renderSize;
-    this.cjkContext.font = `${renderSize}px "PingFang SC", "Microsoft YaHei", "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans CJK SC", sans-serif`;
+    this.cjkContext.font = `${renderSize}px "Microsoft YaHei", "PingFang SC", "PingFang TC", "PingFang HK", "Noto Sans CJK SC", "Noto Sans CJK TC", "Noto Sans CJK HK", "Noto Sans CJK JP", "Malgun Gothic", "Apple SD Gothic Neo", "Yu Gothic", "Meiryo", sans-serif`;
     this.cjkContext.textAlign = 'center';
     this.cjkContext.textBaseline = 'middle';
     this.cjkContext.fillStyle = 'white';
+    this.cjkContext.imageSmoothingEnabled = true;
+    this.cjkContext.imageSmoothingQuality = 'high';
 
     // Clear and render
     this.cjkContext.clearRect(0, 0, renderSize, renderSize);
@@ -758,10 +789,12 @@ class AsciiRenderer {
     const imageData = this.cjkContext.getImageData(0, 0, renderSize, renderSize);
     const bitmap = [];
 
-    // Downsample with bilinear interpolation for smoother edges
+    // Downsample with bilinear interpolation and enhanced contrast
     const scale = renderSize / this.cjkGridSize;
+    const contrast = this.options.cjkContrast;
+    const gamma = this.options.cjkGamma;
 
-    // Helper function to get brightness at a floating-point position
+    // Helper function to get brightness at a position with bounds checking
     const getBrightness = (fx, fy) => {
       const x = Math.max(0, Math.min(renderSize - 1, Math.floor(fx)));
       const y = Math.max(0, Math.min(renderSize - 1, Math.floor(fy)));
@@ -793,37 +826,46 @@ class AsciiRenderer {
         const p01 = getBrightness(x0, y1);
         const p11 = getBrightness(x1, y1);
 
-        // Bilinear interpolation
+        // Bilinear interpolation for smooth edges
         const brightness =
           (1 - wx) * (1 - wy) * p00 +
           wx * (1 - wy) * p10 +
           (1 - wx) * wy * p01 +
           wx * wy * p11;
 
+        // Apply contrast enhancement for clearer character edges
+        let adjusted = ((brightness / 255 - 0.5) * contrast + 0.5) * 255;
+        adjusted = Math.max(0, Math.min(255, adjusted));
+
+        // Apply gamma correction for better tonal range
+        adjusted = 255 * Math.pow(adjusted / 255, gamma);
+
         // Store inverted brightness for grayscale rendering
-        bitmap[y][x] = 255 - brightness; // Inverted: 0=black (text), 255=white (background)
+        bitmap[y][x] = 255 - Math.floor(adjusted);
       }
     }
 
     // Restore original canvas state
     this.cjkCanvas.width = originalWidth;
     this.cjkCanvas.height = originalHeight;
-    this.cjkContext.font = `${this.cjkFontSize}px "PingFang SC", "Microsoft YaHei", "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans CJK SC", sans-serif`;
+    this.cjkContext.font = `${this.cjkFontSize}px "PingFang SC", "PingFang TC", "PingFang HK", "Noto Sans CJK SC", "Noto Sans CJK TC", "Noto Sans CJK HK", "Noto Sans CJK JP", "Microsoft YaHei", "Malgun Gothic", "Apple SD Gothic Neo", "Yu Gothic", "Meiryo", sans-serif`;
     this.cjkContext.textAlign = 'center';
     this.cjkContext.textBaseline = 'middle';
     this.cjkContext.fillStyle = 'white';
+    this.cjkContext.imageSmoothingEnabled = true;
+    this.cjkContext.imageSmoothingQuality = 'high';
 
     return bitmap;
   }
 
   /**
-   * Render character with ultra quality (2x resolution with grayscale)
+   * Render character with ultra quality (3x resolution with advanced anti-aliasing)
    * @param {string} char - Character to render
    * @returns {number[][]} Grayscale grid (0=black, 255=white)
    */
   renderCharacterUltraQuality(char) {
-    // Ultra quality: render at 3x resolution
-    const renderScale = 3.0;
+    // Ultra quality: render at 3.5x resolution
+    const renderScale = 3.5;
     const renderSize = Math.floor(this.cjkFontSize * renderScale);
 
     // Save original canvas state
@@ -833,10 +875,12 @@ class AsciiRenderer {
     // Temporarily resize canvas for ultra quality rendering
     this.cjkCanvas.width = renderSize;
     this.cjkCanvas.height = renderSize;
-    this.cjkContext.font = `${renderSize}px "PingFang SC", "Microsoft YaHei", "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans CJK SC", sans-serif`;
+    this.cjkContext.font = `${renderSize}px "PingFang SC", "PingFang TC", "PingFang HK", "Noto Sans CJK SC", "Noto Sans CJK TC", "Noto Sans CJK HK", "Noto Sans CJK JP", "Microsoft YaHei", "Malgun Gothic", "Apple SD Gothic Neo", "Yu Gothic", "Meiryo", sans-serif`;
     this.cjkContext.textAlign = 'center';
     this.cjkContext.textBaseline = 'middle';
     this.cjkContext.fillStyle = 'white';
+    this.cjkContext.imageSmoothingEnabled = true;
+    this.cjkContext.imageSmoothingQuality = 'high';
 
     // Clear and render
     this.cjkContext.clearRect(0, 0, renderSize, renderSize);
@@ -846,14 +890,16 @@ class AsciiRenderer {
     const imageData = this.cjkContext.getImageData(0, 0, renderSize, renderSize);
     const bitmap = [];
 
-    // Advanced downsampling with Gaussian weighting
+    // Advanced downsampling with Gaussian weighting and contrast/gamma
     const scale = renderSize / this.cjkGridSize;
-    const kernelSize = 5; // 5x5 sampling kernel for better quality
+    const kernelSize = 6; // Larger kernel for ultra quality
+    const contrast = this.options.cjkContrast;
+    const gamma = this.options.cjkGamma;
 
     for (let y = 0; y < this.cjkGridSize; y++) {
       bitmap[y] = [];
       for (let x = 0; x < this.cjkGridSize; x++) {
-        // Sample with weighted kernel
+        // Sample with weighted kernel for superior anti-aliasing
         let weightedBrightness = 0;
         let totalWeight = 0;
 
@@ -872,8 +918,8 @@ class AsciiRenderer {
               const b = imageData.data[idx + 2];
               const brightness = (r + g + b) / 3;
 
-              // Gaussian weight with sigma = 1.5 for better smoothing
-              const sigma = 1.5;
+              // Gaussian weight with sigma = 2.0 for smoother blending
+              const sigma = 2.0;
               const weight = Math.exp(-(kx * kx + ky * ky) / (2 * sigma * sigma));
 
               weightedBrightness += brightness * weight;
@@ -882,19 +928,30 @@ class AsciiRenderer {
           }
         }
 
-        // Store inverted brightness for grayscale rendering
+        // Calculate final brightness with contrast and gamma
         const avgBrightness = totalWeight > 0 ? weightedBrightness / totalWeight : 255;
-        bitmap[y][x] = 255 - avgBrightness; // Inverted: 0=black (text), 255=white (background)
+        
+        // Apply contrast enhancement
+        let adjusted = ((avgBrightness / 255 - 0.5) * contrast + 0.5) * 255;
+        adjusted = Math.max(0, Math.min(255, adjusted));
+        
+        // Apply gamma correction
+        adjusted = 255 * Math.pow(adjusted / 255, gamma);
+        
+        // Store inverted brightness for grayscale rendering
+        bitmap[y][x] = 255 - Math.floor(adjusted);
       }
     }
 
     // Restore original canvas state
     this.cjkCanvas.width = originalWidth;
     this.cjkCanvas.height = originalHeight;
-    this.cjkContext.font = `${this.cjkFontSize}px "PingFang SC", "Microsoft YaHei", "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans CJK SC", sans-serif`;
+    this.cjkContext.font = `${this.cjkFontSize}px "PingFang SC", "PingFang TC", "PingFang HK", "Noto Sans CJK SC", "Noto Sans CJK TC", "Noto Sans CJK HK", "Noto Sans CJK JP", "Microsoft YaHei", "Malgun Gothic", "Apple SD Gothic Neo", "Yu Gothic", "Meiryo", sans-serif`;
     this.cjkContext.textAlign = 'center';
     this.cjkContext.textBaseline = 'middle';
     this.cjkContext.fillStyle = 'white';
+    this.cjkContext.imageSmoothingEnabled = true;
+    this.cjkContext.imageSmoothingQuality = 'high';
 
     return bitmap;
   }
@@ -1066,6 +1123,8 @@ class AsciiRenderer {
    * @param {number} config.gridSize - CJK character grid size
    * @param {number} config.fontSize - CJK font size for Canvas rendering
    * @param {number} config.charSpacing - Spacing between CJK characters
+   * @param {number} config.contrast - Contrast enhancement (0.5-2.0)
+   * @param {number} config.gamma - Gamma correction (0.5-1.5)
    */
   setCJKConfig(config) {
     if (config.gridSize !== undefined) {
@@ -1079,7 +1138,7 @@ class AsciiRenderer {
       if (typeof document !== 'undefined' && this.cjkContext) {
         this.cjkCanvas.width = this.cjkFontSize;
         this.cjkCanvas.height = this.cjkFontSize;
-        this.cjkContext.font = `${this.cjkFontSize}px "PingFang SC", "Microsoft YaHei", "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans CJK SC", sans-serif`;
+        this.cjkContext.font = `${this.cjkFontSize}px "PingFang SC", "PingFang TC", "PingFang HK", "Noto Sans CJK SC", "Noto Sans CJK TC", "Noto Sans CJK HK", "Noto Sans CJK JP", "Microsoft YaHei", "Malgun Gothic", "Apple SD Gothic Neo", "Yu Gothic", "Meiryo", sans-serif`;
       }
     }
     if (config.charSpacing !== undefined) {
@@ -1087,6 +1146,12 @@ class AsciiRenderer {
     }
     if (config.renderQuality !== undefined) {
       this.options.cjkRenderQuality = config.renderQuality;
+    }
+    if (config.contrast !== undefined) {
+      this.options.cjkContrast = config.contrast;
+    }
+    if (config.gamma !== undefined) {
+      this.options.cjkGamma = config.gamma;
     }
     if (config.cacheMaxSize !== undefined) {
       this.options.cjkCacheMaxSize = config.cacheMaxSize;

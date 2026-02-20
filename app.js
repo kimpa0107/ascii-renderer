@@ -5,12 +5,14 @@
 document.addEventListener('DOMContentLoaded', () => {
   // Initialize renderer with default options
   const renderer = new AsciiRenderer({
-    width: 120,  // Increased for better CJK display
+    width: 120,
     height: 24,
     font: 'simple',
     cjkRenderQuality: 'high', // standard, high, ultra
-    cjkFontSize: 24,
-    cjkGridSize: 24,
+    cjkFontSize: 48,  // Increased for sharper rendering
+    cjkGridSize: 32,  // Increased for better detail
+    cjkContrast: 1.2, // Enhanced contrast for clearer characters
+    cjkGamma: 0.9,    // Gamma correction for better tonal range
   });
 
   // Get DOM elements
