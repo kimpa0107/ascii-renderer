@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rendering with text</title>
+  <style>
+    body { font-family: system-ui, -apple-system, Helvetica, Arial, sans-serif; padding: 18px; }
+    #controls { margin-bottom: 12px; }
+    textarea { width: 80%; }
+    #ascii-output { white-space: pre; font-family: monospace; background: #f7f7f7; padding: 12px; border-radius: 6px; overflow:auto; }
+    label { display:block; margin:6px 0; }
+    .example-btn { margin: 2px; }
+    .hidden { display: none; }
+    .example-container { margin-top: 12px; }
+  </style>
+</head>
+<body>
+  <h1>Ascii Renderer Demo</h1>
+
+  <div id="controls">
+    <label for="text-input">Enter text:</label>
+    <textarea id="text-input" rows="3" placeholder="Type text here...">Hello ASCII World!</textarea>
+
+    <label for="font-select">Font style:</label>
+    <select id="font-select">
+      <option value="simple">Simple (@#%&*+=-:. )</option>
+      <option value="block">Block (█▓▒░)</option>
+      <option value="detailed">Detailed (╬╠╣║╗╝╚╔╩╦╣╠║█▓▒░)</option>
+      <option value="shaded">Shaded (▓▒░)</option>
+      <option value="matrix">Matrix (01)</option>
+    </select>
+
+    <label for="render-mode">Render mode:</label>
+    <select id="render-mode">
+      <option value="auto">Auto (bitmap for short text)</option>
+      <option value="bitmap">Bitmap font (A-Z, !?., only)</option>
+      <option value="banner">Banner style</option>
+    </select>
+
+    <label for="width-input">Width (characters):</label>
+    <input type="number" id="width-input" min="10" max="200" value="80">
+
+    <label for="height-input">Height (characters):</label>
+    <input type="number" id="height-input" min="5" max="100" value="24">
+
+    <button type="button" id="render-btn">Render Text</button>
+    <button type="button" id="image-btn">Load Image</button>
+    <input type="file" id="image-upload" accept="image/*" class="hidden">
+
+    <div class="example-container">
+      <label>Examples:</label>
+      <button type="button" class="example-btn" data-text="HELLO">HELLO</button>
+      <button type="button" class="example-btn" data-text="ASCII">ASCII</button>
+      <button type="button" class="example-btn" data-text="WORLD">WORLD</button>
+      <button type="button" class="example-btn" data-text="HI!">HI!</button>
+      <button type="button" class="example-btn" data-text="TEST">TEST</button>
+      <button type="button" class="example-btn" data-text="123">123</button>
+      <button type="button" class="example-btn" data-text="ABC123">ABC123</button>
+    </div>
+  </div>
+
+  <h3>ASCII Output:</h3>
+  <div id="ascii-output">Render output will appear here...</div>
+
+  <script src="ascii-renderer.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
