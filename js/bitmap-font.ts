@@ -2,7 +2,13 @@
  * Bitmap Font Data - 5x7 bitmap font for uppercase letters and symbols
  */
 
-export const BITMAP_FONT = {
+export type BitmapChar = number[][];
+
+export interface BitmapFont {
+  [key: string]: BitmapChar;
+}
+
+export const BITMAP_FONT: BitmapFont = {
   A: [
     [0, 1, 1, 1, 0],
     [1, 0, 0, 0, 1],

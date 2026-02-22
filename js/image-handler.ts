@@ -4,19 +4,28 @@
 
 import { CONFIG } from './config.js';
 import { t } from './i18n/index.js';
+import { AsciiRenderer } from './ascii-renderer.js';
+
+export interface Dimensions {
+  width: number;
+  height: number;
+}
 
 export class ImageHandler {
-  constructor(renderer, onImageProcessed) {
+  renderer: AsciiRenderer;
+  onImageProcessed: (asciiArt: string) => void;
+  canvas: HTMLCanvasElement | null = null;
+  ctx: CanvasRenderingContext2D | null = null;
+
+  constructor(renderer: AsciiRenderer, onImageProcessed: (asciiArt: string) => void) {
     this.renderer = renderer;
     this.onImageProcessed = onImageProcessed;
-    this.canvas = null;
-    this.ctx = null;
   }
 
   /**
    * Initialize canvas for image processing
    */
-  initCanvas() {
+  initCanvas(): void {
     if (!this.canvas) {
       this.canvas = document.createElement('canvas');
       this.ctx = this.canvas.getContext('2d');
@@ -25,18 +34,18 @@ export class ImageHandler {
 
   /**
    * Trigger file selection
-   * @param {HTMLInputElement} fileInput - File input element
+   * @param fileInput - File input element
    */
-  selectFile(fileInput) {
+  selectFile(fileInput: HTMLInputElement): void {
     fileInput.click();
   }
 
   /**
    * Process image file
-   * @param {File} file - Image file
-   * @returns {Promise<string>} ASCII art
+   * @param file - Image file
+   * @returns ASCII art
    */
-  async processFile(file) {
+  async processFile(file: File): Promise<string> {
     return new Promise((resolve, reject) => {
       if (!file.type.startsWith('image/')) {
         reject(new Error(t('toast.invalid.image')));
@@ -44,7 +53,14 @@ export class ImageHandler {
       }
 
       const reader = new FileReader();
-      reader.onload = (e) => this._loadImage(e.target.result, resolve, reject);
+      reader.onload = (e) => {
+        const result = e.target?.result;
+        if (typeof result === 'string') {
+          this._loadImage(result, resolve, reject);
+        } else {
+          reject(new Error(t('toast.read.failed')));
+        }
+      };
       reader.onerror = () => reject(new Error(t('toast.read.failed')));
       reader.readAsDataURL(file);
     });
@@ -52,11 +68,11 @@ export class ImageHandler {
 
   /**
    * Load image from data URL
-   * @param {string} dataUrl - Image data URL
-   * @param {Function} resolve - Promise resolve callback
-   * @param {Function} reject - Promise reject callback
+   * @param dataUrl - Image data URL
+   * @param resolve - Promise resolve callback
+   * @param reject - Promise reject callback
    */
-  _loadImage(dataUrl, resolve, reject) {
+  _loadImage(dataUrl: string, resolve: (result: string) => void, reject: (reason: Error) => void): void {
     const img = new Image();
     img.onload = () => this._renderImageToASCII(img, resolve, reject);
     img.onerror = () => reject(new Error(t('toast.load.failed')));
@@ -65,15 +81,15 @@ export class ImageHandler {
 
   /**
    * Render image to ASCII art
-   * @param {HTMLImageElement} img - Loaded image
-   * @param {Function} resolve - Promise resolve callback
-   * @param {Function} reject - Promise reject callback
+   * @param img - Loaded image
+   * @param resolve - Promise resolve callback
+   * @param reject - Promise reject callback
    */
-  _renderImageToASCII(img, resolve, reject) {
+  _renderImageToASCII(img: HTMLImageElement, resolve: (result: string) => void, reject: (reason: Error) => void): void {
     try {
       this.initCanvas();
 
-      const { maxWidth, maxHeight } = this.renderer.options;
+      const { imageMaxWidth: maxWidth, imageMaxHeight: maxHeight } = this.renderer.options;
       const dimensions = this._calculateDimensions(img.width, img.height, maxWidth, maxHeight);
 
       // Validate dimensions before setting canvas size
@@ -82,47 +98,51 @@ export class ImageHandler {
         return;
       }
 
-      this.canvas.width = dimensions.width;
-      this.canvas.height = dimensions.height;
+      if (this.canvas && this.ctx) {
+        this.canvas.width = dimensions.width;
+        this.canvas.height = dimensions.height;
 
-      this._drawImage(img, dimensions.width, dimensions.height);
+        this._drawImage(img, dimensions.width, dimensions.height);
 
-      const imageData = this.ctx.getImageData(0, 0, dimensions.width, dimensions.height);
-      this.renderer.setDimensions(dimensions.width, dimensions.height);
+        const imageData = this.ctx.getImageData(0, 0, dimensions.width, dimensions.height);
+        this.renderer.setDimensions(dimensions.width, dimensions.height);
 
-      const asciiArt = this._convertToASCII(imageData);
-      resolve(asciiArt);
+        const asciiArt = this._convertToASCII(imageData);
+        resolve(asciiArt);
+      } else {
+        reject(new Error(t('toast.processing.error')));
+      }
     } catch (error) {
-      reject(error);
+      reject(error instanceof Error ? error : new Error(t('toast.processing.error')));
     }
   }
 
   /**
    * Calculate scaled dimensions maintaining aspect ratio
-   * @param {number} width - Original width
-   * @param {number} height - Original height
-   * @param {number} maxWidth - Maximum width
-   * @param {number} maxHeight - Maximum height
-   * @returns {{width: number, height: number}} Scaled dimensions
+   * @param width - Original width
+   * @param height - Original height
+   * @param maxWidth - Maximum width
+   * @param maxHeight - Maximum height
+   * @returns Scaled dimensions
    */
-  _calculateDimensions(width, height, maxWidth, maxHeight) {
+  _calculateDimensions(width: number, height: number, maxWidth: number, maxHeight: number): Dimensions {
     // Handle invalid dimensions
     if (!width || !height || width <= 0 || height <= 0) {
       return { width: maxWidth, height: maxHeight };
     }
-    
+
     // Handle invalid max dimensions
     if (!maxWidth || !maxHeight || maxWidth <= 0 || maxHeight <= 0) {
       maxWidth = 200;
       maxHeight = 120;
     }
-    
+
     const scale = Math.min(maxWidth / width, maxHeight / height);
-    
+
     // Ensure minimum dimensions
     const newWidth = Math.max(1, Math.floor(width * scale));
     const newHeight = Math.max(1, Math.floor(height * scale));
-    
+
     return {
       width: Math.min(newWidth, maxWidth),
       height: Math.min(newHeight, maxHeight),
@@ -131,38 +151,40 @@ export class ImageHandler {
 
   /**
    * Draw image on canvas with high quality
-   * @param {HTMLImageElement} img - Image to draw
-   * @param {number} width - Target width
-   * @param {number} height - Target height
+   * @param img - Image to draw
+   * @param width - Target width
+   * @param height - Target height
    */
-  _drawImage(img, width, height) {
-    this.ctx.imageSmoothingEnabled = true;
-    this.ctx.imageSmoothingQuality = 'high';
-    this.ctx.drawImage(img, 0, 0, width, height);
+  _drawImage(img: HTMLImageElement, width: number, height: number): void {
+    if (this.ctx) {
+      this.ctx.imageSmoothingEnabled = true;
+      this.ctx.imageSmoothingQuality = 'high';
+      this.ctx.drawImage(img, 0, 0, width, height);
+    }
   }
 
   /**
    * Convert image data to ASCII
-   * @param {ImageData} imageData - Image data
-   * @returns {string} ASCII art
+   * @param imageData - Image data
+   * @returns ASCII art
    */
-  _convertToASCII(imageData) {
+  _convertToASCII(imageData: ImageData): string {
     return this.renderer.renderImage(imageData, {
       contrast: this.renderer.options.imageContrast,
       gamma: this.renderer.options.imageGamma,
       useLuminance: CONFIG.image.useLuminance,
-      sampleSize: CONFIG.image.sampleSize,
       aspectRatio: CONFIG.image.aspectRatio,
     });
   }
 
   /**
    * Handle file input change
-   * @param {Event} event - File input change event
-   * @returns {Promise<string>} ASCII art
+   * @param event - File input change event
+   * @returns ASCII art
    */
-  async handleFileChange(event) {
-    const file = event.target.files[0];
+  async handleFileChange(event: Event): Promise<string> {
+    const target = event.target as HTMLInputElement | null;
+    const file = target?.files?.[0];
     if (!file) {
       return Promise.resolve('');
     }
@@ -178,8 +200,8 @@ export class ImageHandler {
       console.error('Image processing error:', error);
       throw error;
     } finally {
-      if (event.target) {
-        event.target.value = '';
+      if (target) {
+        target.value = '';
       }
     }
   }

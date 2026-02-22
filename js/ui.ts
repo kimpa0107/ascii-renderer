@@ -2,29 +2,35 @@
  * UI Manager - Handles toast notifications and UI interactions
  */
 
-import { t } from './i18n/index.js';
+export type ToastType = 'success' | 'error' | 'info';
+
+export interface UIManagerOptions {
+  duration?: number;
+}
 
 export class UIManager {
-  constructor(options = {}) {
-    this.toastElement = null;
-    this.toastTimeout = null;
-    this.duration = options.duration || 3000;
+  toastElement: HTMLElement | null = null;
+  toastTimeout: ReturnType<typeof setTimeout> | null = null;
+  duration: number;
+
+  constructor(options: UIManagerOptions = {}) {
+    this.duration = options.duration ?? 3000;
   }
 
   /**
    * Initialize UI manager
-   * @param {string} toastId - Toast element ID
+   * @param toastId - Toast element ID
    */
-  init(toastId) {
+  init(toastId: string): void {
     this.toastElement = document.getElementById(toastId);
   }
 
   /**
    * Show toast notification
-   * @param {string} message - Message to display
-   * @param {string} type - Toast type (success, error, info)
+   * @param message - Message to display
+   * @param type - Toast type (success, error, info)
    */
-  showToast(message, type = 'success') {
+  showToast(message: string, type: ToastType = 'success'): void {
     if (!this.toastElement) return;
 
     const toastMessage = this.toastElement.querySelector('.toast-message');
@@ -34,19 +40,19 @@ export class UIManager {
 
     this.toastElement.className = `toast ${type} show`;
 
-    if (this.toastTimeout) {
+    if (this.toastTimeout !== null) {
       clearTimeout(this.toastTimeout);
     }
 
     this.toastTimeout = setTimeout(() => {
-      this.toastElement.classList.remove('show');
+      this.toastElement?.classList.remove('show');
     }, this.duration);
   }
 
   /**
    * Hide toast notification
    */
-  hideToast() {
+  hideToast(): void {
     if (this.toastElement) {
       this.toastElement.classList.remove('show');
     }
@@ -54,18 +60,18 @@ export class UIManager {
 
   /**
    * Show loading state
-   * @param {HTMLElement} element - Element to show loading on
+   * @param element - Element to show loading on
    */
-  showLoading(element) {
+  showLoading(element: HTMLElement): void {
     element.classList.add('loading');
     element.style.pointerEvents = 'none';
   }
 
   /**
    * Hide loading state
-   * @param {HTMLElement} element - Element to hide loading on
+   * @param element - Element to hide loading on
    */
-  hideLoading(element) {
+  hideLoading(element: HTMLElement): void {
     element.classList.remove('loading');
     element.style.pointerEvents = '';
   }
@@ -75,16 +81,19 @@ export class UIManager {
  * Output Manager - Handles output display and actions
  */
 export class OutputManager {
-  constructor(outputElement) {
+  outputElement: HTMLElement | null;
+  defaultText: string;
+
+  constructor(outputElement: HTMLElement | null) {
     this.outputElement = outputElement;
     this.defaultText = 'Render output will appear here...';
   }
 
   /**
    * Set output content
-   * @param {string} content - Content to display
+   * @param content - Content to display
    */
-  setContent(content) {
+  setContent(content: string): void {
     if (this.outputElement) {
       this.outputElement.textContent = content;
     }
@@ -92,24 +101,24 @@ export class OutputManager {
 
   /**
    * Get output content
-   * @returns {string} Current content
+   * @returns Current content
    */
-  getContent() {
-    return this.outputElement?.textContent || '';
+  getContent(): string {
+    return this.outputElement?.textContent ?? '';
   }
 
   /**
    * Clear output
    */
-  clear() {
+  clear(): void {
     this.setContent(this.defaultText);
   }
 
   /**
    * Check if output is empty or default
-   * @returns {boolean} True if empty
+   * @returns True if empty
    */
-  isEmpty() {
+  isEmpty(): boolean {
     const content = this.getContent();
     return !content || content === this.defaultText;
   }
@@ -117,7 +126,7 @@ export class OutputManager {
   /**
    * Scroll to top
    */
-  scrollToTop() {
+  scrollToTop(): void {
     if (this.outputElement) {
       this.outputElement.scrollTop = 0;
       this.outputElement.scrollLeft = 0;

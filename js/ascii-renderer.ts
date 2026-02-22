@@ -4,28 +4,68 @@
  * @license MIT
  */
 
-import { BITMAP_FONT } from './bitmap-font.js';
+import { BITMAP_FONT, BitmapFont } from './bitmap-font.js';
 
-/**
- * ASCII Renderer Class
- */
+export interface RendererOptions {
+  charset?: string;
+  width?: number;
+  height?: number;
+  font?: string;
+  cjkGridSize?: number;
+  cjkFontSize?: number;
+  cjkContrast?: number;
+  cjkGamma?: number;
+  imageContrast?: number;
+  imageGamma?: number;
+  imageMaxWidth?: number;
+  imageMaxHeight?: number;
+  cjkCacheMaxSize?: number;
+  cjkRenderQuality?: string;
+}
+
+export interface CJKConfig {
+  renderQuality?: string;
+  contrast?: number;
+  gamma?: number;
+}
+
+export interface ImageRenderOptions {
+  contrast?: number;
+  gamma?: number;
+  useLuminance?: boolean;
+  aspectRatio?: number;
+}
+
 export class AsciiRenderer {
-  constructor(options = {}) {
+  options: Required<RendererOptions>;
+  fonts: Record<string, string>;
+  brightnessChars: string[];
+  cjkCanvas: HTMLCanvasElement | null = null;
+  cjkContext: CanvasRenderingContext2D | null = null;
+  cjkFontCache: Record<string, number[][]> = {};
+  cjkCacheOrder: string[] = [];
+  cjkGridSize: number;
+  cjkFontSize: number;
+  cjkCacheMaxSize: number;
+  bitmapFont: BitmapFont;
+
+  constructor(options: RendererOptions = {}) {
     // Default options
     this.options = {
-      charset: options.charset || '@#%&*+=-:. ',
-      width: options.width || 120,
-      height: options.height || 24,
-      font: options.font || 'simple',
-      cjkGridSize: options.cjkGridSize || 32,
-      cjkFontSize: options.cjkFontSize || 48,
-      cjkContrast: options.cjkContrast || 1.2,
-      cjkGamma: options.cjkGamma || 0.9,
-      imageContrast: options.imageContrast || 1.2,
-      imageGamma: options.imageGamma || 1.0,
-      imageMaxWidth: options.imageMaxWidth || 200,
-      imageMaxHeight: options.imageMaxHeight || 120,
-      cjkCacheMaxSize: options.cjkCacheMaxSize || 1000,
+      charset: options.charset ?? '@#%&*+=-:. ',
+      width: options.width ?? 120,
+      height: options.height ?? 24,
+      font: options.font ?? 'simple',
+      cjkGridSize: options.cjkGridSize ?? 32,
+      cjkFontSize: options.cjkFontSize ?? 48,
+      cjkContrast: options.cjkContrast ?? 1.2,
+      cjkGamma: options.cjkGamma ?? 0.9,
+      imageContrast: options.imageContrast ?? 1.2,
+      imageGamma: options.imageGamma ?? 1.0,
+      imageMaxWidth: options.imageMaxWidth ?? 200,
+      imageMaxHeight: options.imageMaxHeight ?? 120,
+      cjkCacheMaxSize: options.cjkCacheMaxSize ?? 1000,
+      cjkRenderQuality: options.cjkRenderQuality ?? 'high',
       ...options,
     };
 
@@ -42,12 +82,6 @@ export class AsciiRenderer {
     this.brightnessChars = this._initBrightnessChars();
 
     // CJK rendering support
-    this.cjkCanvas = null;
-    this.cjkContext = null;
-    this.cjkFontCache = {};
-    this.cjkCacheOrder = [];
-
-    // CJK configuration
     this.cjkGridSize = this.options.cjkGridSize;
     this.cjkFontSize = this.options.cjkFontSize;
     this.cjkCacheMaxSize = this.options.cjkCacheMaxSize;
@@ -63,9 +97,9 @@ export class AsciiRenderer {
 
   /**
    * Initialize brightness characters based on font
-   * @returns {string[]} Brightness character array
+   * @returns Brightness character array
    */
-  _initBrightnessChars() {
+  _initBrightnessChars(): string[] {
     if (this.options.font && this.fonts[this.options.font]) {
       return this.fonts[this.options.font].split('');
     }
@@ -75,26 +109,28 @@ export class AsciiRenderer {
   /**
    * Initialize CJK canvas
    */
-  _initCanvas() {
+  _initCanvas(): void {
     this.cjkCanvas = document.createElement('canvas');
     this.cjkCanvas.width = this.cjkFontSize;
     this.cjkCanvas.height = this.cjkFontSize;
     this.cjkContext = this.cjkCanvas.getContext('2d');
 
-    this.cjkContext.font = this._getCJKFont();
-    this.cjkContext.textAlign = 'center';
-    this.cjkContext.textBaseline = 'middle';
-    this.cjkContext.fillStyle = 'white';
-    this.cjkContext.imageSmoothingEnabled = true;
-    this.cjkContext.imageSmoothingQuality = 'high';
+    if (this.cjkContext) {
+      this.cjkContext.font = this._getCJKFont();
+      this.cjkContext.textAlign = 'center';
+      this.cjkContext.textBaseline = 'middle';
+      this.cjkContext.fillStyle = 'white';
+      this.cjkContext.imageSmoothingEnabled = true;
+      this.cjkContext.imageSmoothingQuality = 'high';
+    }
   }
 
   /**
    * Get CJK font stack
-   * @param {number} [fontSize] - Optional font size (defaults to this.cjkFontSize)
-   * @returns {string} Font stack
+   * @param fontSize - Optional font size (defaults to this.cjkFontSize)
+   * @returns Font stack
    */
-  _getCJKFont(fontSize = this.cjkFontSize) {
+  _getCJKFont(fontSize: number = this.cjkFontSize): string {
     const fonts = [
       'PingFang SC',
       'PingFang TC',
@@ -117,19 +153,19 @@ export class AsciiRenderer {
 
   /**
    * Set renderer dimensions
-   * @param {number} width - Width in characters
-   * @param {number} height - Height in characters
+   * @param width - Width in characters
+   * @param height - Height in characters
    */
-  setDimensions(width, height) {
+  setDimensions(width: number, height: number): void {
     this.options.width = Math.max(10, Math.min(500, width));
     this.options.height = Math.max(5, Math.min(200, height));
   }
 
   /**
    * Set font style
-   * @param {string} font - Font name
+   * @param font - Font name
    */
-  setFont(font) {
+  setFont(font: string): void {
     if (this.fonts[font]) {
       this.options.font = font;
       this.brightnessChars = this.fonts[font].split('');
@@ -138,19 +174,19 @@ export class AsciiRenderer {
 
   /**
    * Set CJK configuration
-   * @param {Object} config - CJK config
+   * @param config - CJK config
    */
-  setCJKConfig(config) {
+  setCJKConfig(config: CJKConfig): void {
     if (config.renderQuality && this.options.cjkRenderQuality !== config.renderQuality) {
       this.options.cjkRenderQuality = config.renderQuality;
       // Clear cache when quality changes to ensure re-rendering with new quality
       this.clearCJKCache();
     }
-    if (config.contrast) {
+    if (config.contrast !== undefined) {
       this.options.cjkContrast = config.contrast;
       this.clearCJKCache();
     }
-    if (config.gamma) {
+    if (config.gamma !== undefined) {
       this.options.cjkGamma = config.gamma;
       this.clearCJKCache();
     }
@@ -158,11 +194,11 @@ export class AsciiRenderer {
 
   /**
    * Render text as ASCII art
-   * @param {string} text - Text to render
-   * @param {string} mode - Rendering mode: 'auto', 'bitmap', 'cjk', 'banner'
-   * @returns {string} ASCII art
+   * @param text - Text to render
+   * @param mode - Rendering mode: 'auto', 'bitmap', 'cjk', 'banner'
+   * @returns ASCII art
    */
-  renderText(text, mode = 'auto') {
+  renderText(text: string, mode: string = 'auto'): string {
     const actualMode = this._determineRenderMode(text, mode);
 
     switch (actualMode) {
@@ -178,11 +214,11 @@ export class AsciiRenderer {
 
   /**
    * Determine actual render mode
-   * @param {string} text - Text to render
-   * @param {string} mode - Requested mode
-   * @returns {string} Actual mode to use
+   * @param text - Text to render
+   * @param mode - Requested mode
+   * @returns Actual mode to use
    */
-  _determineRenderMode(text, mode) {
+  _determineRenderMode(text: string, mode: string): string {
     if (mode !== 'auto') return mode;
 
     if (this.canRenderCJK(text)) {
@@ -196,12 +232,12 @@ export class AsciiRenderer {
 
   /**
    * Create a banner from text
-   * @param {string} text - Text to convert
-   * @returns {string[]} Array of lines
+   * @param text - Text to convert
+   * @returns Array of lines
    */
-  createBanner(text) {
-    const lines = [];
-    const border = this.brightnessChars[0].repeat(this.options.width);
+  createBanner(text: string): string[] {
+    const lines: string[] = [];
+    const border = this.brightnessChars[0]?.repeat(this.options.width) ?? '';
     lines.push(border);
 
     const padding = Math.max(0, Math.floor((this.options.width - text.length - 4) / 2));
@@ -216,20 +252,20 @@ export class AsciiRenderer {
 
   /**
    * Check if text can be rendered with bitmap font
-   * @param {string} text - Text to check
-   * @returns {boolean} True if supported
+   * @param text - Text to check
+   * @returns True if supported
    */
-  canRenderBitmap(text) {
-    return text.split('').every((char) => this.bitmapFont[char]);
+  canRenderBitmap(text: string): boolean {
+    return text.split('').every((char) => this.bitmapFont[char] !== undefined);
   }
 
   /**
    * Check if text contains CJK characters
-   * @param {string} text - Text to check
-   * @returns {boolean} True if contains CJK
+   * @param text - Text to check
+   * @returns True if contains CJK
    */
-  canRenderCJK(text) {
-    const cjkRanges = [
+  canRenderCJK(text: string): boolean {
+    const cjkRanges: Array<[number, number]> = [
       [0x4e00, 0x9fff],
       [0x3400, 0x4dbf],
       [0x20000, 0x2a6df],
@@ -239,28 +275,28 @@ export class AsciiRenderer {
     for (let i = 0; i < text.length; i++) {
       const code = text.codePointAt(i);
       for (const [start, end] of cjkRanges) {
-        if (code >= start && code <= end) {
+        if (code !== undefined && code >= start && code <= end) {
           return true;
         }
       }
-      if (code > 0xffff) i++;
+      if (code !== undefined && code > 0xffff) i++;
     }
     return false;
   }
 
   /**
    * Render text using bitmap font
-   * @param {string} text - Text to render (uppercase)
-   * @returns {string} ASCII art
+   * @param text - Text to render (uppercase)
+   * @returns ASCII art
    */
-  renderBitmapText(text) {
+  renderBitmapText(text: string): string {
     const charWidth = 5;
     const charHeight = 7;
     const charSpacing = 1;
     const totalWidth = text.length * (charWidth + charSpacing) - charSpacing;
 
     // Create output grid
-    const outputGrid = Array.from({ length: charHeight }, () =>
+    const outputGrid: number[][] = Array.from({ length: charHeight }, () =>
       Array(totalWidth).fill(0)
     );
 
@@ -288,12 +324,12 @@ export class AsciiRenderer {
 
   /**
    * Render CJK text
-   * @param {string} text - Text to render
-   * @returns {string} ASCII art
+   * @param text - Text to render
+   * @returns ASCII art
    */
-  renderCJKText(text) {
-    const lines = [];
-    const chars = [];
+  renderCJKText(text: string): string {
+    const lines: string[] = [];
+    const chars: number[][][] = [];
 
     // Generate bitmap for each character
     for (const char of text) {
@@ -305,7 +341,7 @@ export class AsciiRenderer {
       let line = '';
       for (const bitmap of chars) {
         for (let col = 0; col < this.cjkGridSize; col++) {
-          const brightness = bitmap[row][col];
+          const brightness = bitmap[row]?.[col] ?? 0;
           const charIndex = Math.min(
             this.brightnessChars.length - 1,
             Math.max(0, Math.floor(brightness / 255 * (this.brightnessChars.length - 1)))
@@ -321,10 +357,10 @@ export class AsciiRenderer {
 
   /**
    * Generate character bitmap
-   * @param {string} char - Character to render
-   * @returns {number[][]} Grayscale grid
+   * @param char - Character to render
+   * @returns Grayscale grid
    */
-  generateCharacterBitmap(char) {
+  generateCharacterBitmap(char: string): number[][] {
     // Check cache
     if (this.cjkFontCache[char]) {
       this._updateCacheLRU(char);
@@ -336,7 +372,7 @@ export class AsciiRenderer {
     }
 
     const quality = this.options.cjkRenderQuality || 'high';
-    let bitmap;
+    let bitmap: number[][];
 
     switch (quality) {
       case 'ultra':
@@ -355,9 +391,9 @@ export class AsciiRenderer {
 
   /**
    * Update cache LRU order
-   * @param {string} char - Character
+   * @param char - Character
    */
-  _updateCacheLRU(char) {
+  _updateCacheLRU(char: string): void {
     const index = this.cjkCacheOrder.indexOf(char);
     if (index > -1) {
       this.cjkCacheOrder.splice(index, 1);
@@ -367,9 +403,9 @@ export class AsciiRenderer {
 
   /**
    * Create placeholder bitmap
-   * @returns {number[][]} Placeholder
+   * @returns Placeholder
    */
-  _createPlaceholder() {
+  _createPlaceholder(): number[][] {
     return Array.from({ length: this.cjkGridSize }, () =>
       Array(this.cjkGridSize).fill(255)
     );
@@ -377,14 +413,16 @@ export class AsciiRenderer {
 
   /**
    * Add to cache with LRU management
-   * @param {string} char - Character
-   * @param {number[][]} bitmap - Bitmap
+   * @param char - Character
+   * @param bitmap - Bitmap
    */
-  _addToCache(char, bitmap) {
+  _addToCache(char: string, bitmap: number[][]): void {
     // Evict if at capacity
     if (this.cjkCacheOrder.length >= this.cjkCacheMaxSize) {
       const lruChar = this.cjkCacheOrder.shift();
-      delete this.cjkFontCache[lruChar];
+      if (lruChar !== undefined) {
+        delete this.cjkFontCache[lruChar];
+      }
     }
 
     this.cjkFontCache[char] = bitmap;
@@ -394,19 +432,22 @@ export class AsciiRenderer {
   /**
    * Clear CJK cache
    */
-  clearCJKCache() {
+  clearCJKCache(): void {
     this.cjkFontCache = {};
     this.cjkCacheOrder = [];
   }
 
   /**
    * Render character with standard quality
-   * @param {string} char - Character
-   * @returns {number[][]} Grayscale grid
+   * @param char - Character
+   * @returns Grayscale grid
    */
-  _renderCharacterStandard(char) {
-    const padding = Math.floor(this.cjkFontSize * 0.1); // 10% padding
+  _renderCharacterStandard(char: string): number[][] {
     const innerSize = Math.floor(this.cjkFontSize * 0.8); // 80% of original size
+
+    if (!this.cjkContext) {
+      return this._createPlaceholder();
+    }
 
     this.cjkContext.fillStyle = '#000000';
     this.cjkContext.fillRect(0, 0, this.cjkFontSize, this.cjkFontSize);
@@ -422,14 +463,18 @@ export class AsciiRenderer {
 
   /**
    * Render character with high quality
-   * @param {string} char - Character
-   * @returns {number[][]} Grayscale grid
+   * @param char - Character
+   * @returns Grayscale grid
    */
-  _renderCharacterHighQuality(char) {
+  _renderCharacterHighQuality(char: string): number[][] {
     const renderScale = 2.5;
     const renderSize = Math.floor(this.cjkFontSize * renderScale);
     const padding = Math.floor(renderSize * 0.1); // 10% padding to prevent clipping
     const innerSize = renderSize - padding * 2;
+
+    if (!this.cjkContext || !this.cjkCanvas) {
+      return this._createPlaceholder();
+    }
 
     // Save state
     const origWidth = this.cjkCanvas.width;
@@ -461,14 +506,18 @@ export class AsciiRenderer {
 
   /**
    * Render character with ultra quality
-   * @param {string} char - Character
-   * @returns {number[][]} Grayscale grid
+   * @param char - Character
+   * @returns Grayscale grid
    */
-  _renderCharacterUltra(char) {
+  _renderCharacterUltra(char: string): number[][] {
     const renderScale = 4.0; // Higher scale for ultra quality
     const renderSize = Math.floor(this.cjkFontSize * renderScale);
     const padding = Math.floor(renderSize * 0.1);
     const innerSize = renderSize - padding * 2;
+
+    if (!this.cjkContext || !this.cjkCanvas) {
+      return this._createPlaceholder();
+    }
 
     // Save state
     const origWidth = this.cjkCanvas.width;
@@ -500,12 +549,12 @@ export class AsciiRenderer {
 
   /**
    * Process image data to grayscale grid
-   * @param {ImageData} imageData - Image data
-   * @returns {number[][]} Grayscale grid
+   * @param imageData - Image data
+   * @returns Grayscale grid
    */
-  _processImageData(imageData) {
+  _processImageData(imageData: ImageData): number[][] {
     const { width, height } = imageData;
-    const bitmap = [];
+    const bitmap: number[][] = [];
     const scaleX = width / this.cjkGridSize;
     const scaleY = height / this.cjkGridSize;
     const contrast = this.options.cjkContrast;
@@ -537,14 +586,14 @@ export class AsciiRenderer {
 
   /**
    * Sample brightness at position with bilinear interpolation
-   * @param {ImageData} imageData - Image data
-   * @param {number} x - X position
-   * @param {number} y - Y position
-   * @param {number} width - Image width
-   * @param {number} height - Image height
-   * @returns {number} Brightness value
+   * @param imageData - Image data
+   * @param x - X position
+   * @param y - Y position
+   * @param width - Image width
+   * @param height - Image height
+   * @returns Brightness value
    */
-  _sampleBrightness(imageData, x, y, width, height) {
+  _sampleBrightness(imageData: ImageData, x: number, y: number, width: number, height: number): number {
     const x0 = Math.floor(x);
     const y0 = Math.floor(y);
     const x1 = Math.min(width - 1, x0 + 1);
@@ -552,7 +601,7 @@ export class AsciiRenderer {
     const wx = x - x0;
     const wy = y - y0;
 
-    const getBrightness = (px, py) => {
+    const getBrightness = (px: number, py: number): number => {
       const idx = (py * width + px) * 4;
       return (imageData.data[idx] + imageData.data[idx + 1] + imageData.data[idx + 2]) / 3;
     };
@@ -568,11 +617,11 @@ export class AsciiRenderer {
 
   /**
    * Convert image data to ASCII art
-   * @param {ImageData} imageData - Image data
-   * @param {Object} options - Rendering options
-   * @returns {string} ASCII art
+   * @param imageData - Image data
+   * @param options - Rendering options
+   * @returns ASCII art
    */
-  renderImage(imageData, options = {}) {
+  renderImage(imageData: ImageData, options: ImageRenderOptions = {}): string {
     const { width, height } = imageData;
     const contrast = options.contrast ?? this.options.imageContrast ?? 1.2;
     const gamma = options.gamma ?? this.options.imageGamma ?? 1.0;
@@ -581,7 +630,7 @@ export class AsciiRenderer {
 
     const outputWidth = width;
     const outputHeight = Math.max(1, Math.floor(height / aspectRatio));
-    const asciiLines = [];
+    const asciiLines: string[] = [];
 
     for (let row = 0; row < outputHeight; row++) {
       let line = '';

@@ -3,34 +3,41 @@
  */
 
 import { AsciiRenderer } from './ascii-renderer.js';
-import { CONFIG, RENDER_MODES } from './config.js';
+import { CONFIG, RENDER_MODES, RenderMode } from './config.js';
 import { containsCJK, downloadText, copyToClipboard } from './utils.js';
 import { UIManager, OutputManager } from './ui.js';
 import { ImageHandler } from './image-handler.js';
-import { initDropdowns } from './dropdown.js';
+import { initDropdowns, Dropdown } from './dropdown.js';
 import { initI18n, setLanguage, getLanguage, translatePage, t } from './i18n/index.js';
+
+interface AppElements {
+  [key: string]: HTMLElement | HTMLInputElement | HTMLSelectElement | NodeList | NodeListOf<Element> | undefined | null;
+  exampleButtons?: NodeListOf<Element>;
+}
 
 /**
  * Main Application Class
  */
 class ASCIIApp {
-  constructor() {
-    this.renderer = null;
-    this.uiManager = null;
-    this.outputManager = null;
-    this.imageHandler = null;
+  renderer: AsciiRenderer | null = null;
+  uiManager: UIManager | null = null;
+  outputManager: OutputManager | null = null;
+  imageHandler: ImageHandler | null = null;
 
-    // DOM elements
-    this.elements = {};
+  // DOM elements
+  elements: AppElements = {};
 
-    // State
-    this.currentMode = RENDER_MODES.AUTO;
-  }
+  // State
+  currentMode: RenderMode = RENDER_MODES.AUTO;
+  languageDropdown: Dropdown | null = null;
+  dropdowns: Dropdown[] = [];
+  isMarqueePlaying: boolean = false;
+  marqueeInterval: ReturnType<typeof setInterval> | null = null;
 
   /**
    * Initialize application
    */
-  async init() {
+  async init(): Promise<void> {
     await this._initElements();
     this._initRenderer();
     this._initManagers();
@@ -46,7 +53,7 @@ class ASCIIApp {
   /**
    * Initialize DOM element references
    */
-  async _initElements() {
+  async _initElements(): Promise<void> {
     const ids = [
       'text-input',
       'font-select',
@@ -77,16 +84,14 @@ class ASCIIApp {
     await initI18n();
 
     // Set language selector value
-    if (this.elements['language-select']) {
-      this.elements['language-select'].value = getLanguage();
+    const langSelect = this.elements['language-select'] as HTMLSelectElement | null;
+    if (langSelect) {
+      langSelect.value = getLanguage();
     }
 
     // Initialize language dropdown first (separately)
-    this.languageDropdown = null;
-    const langSelect = this.elements['language-select'];
     if (langSelect) {
       // Create language dropdown directly
-      const Dropdown = (await import('./dropdown.js')).Dropdown;
       this.languageDropdown = new Dropdown(langSelect);
     }
 
@@ -102,7 +107,7 @@ class ASCIIApp {
   /**
    * Change language
    */
-  async _changeLanguage(lang) {
+  async _changeLanguage(lang: string): Promise<void> {
     await setLanguage(lang);
     translatePage();
     this._updateDropdownLabels();
@@ -111,62 +116,82 @@ class ASCIIApp {
   /**
    * Initialize ASCII renderer
    */
-  _initRenderer() {
+  _initRenderer(): void {
     this.renderer = new AsciiRenderer(CONFIG.renderer);
   }
 
   /**
    * Initialize UI and Output managers
    */
-  _initManagers() {
+  _initManagers(): void {
     this.uiManager = new UIManager(CONFIG.toast);
     this.uiManager.init('toast');
 
-    this.outputManager = new OutputManager(this.elements['ascii-output']);
+    const outputElement = this.elements['ascii-output'] as HTMLElement | null;
+    this.outputManager = new OutputManager(outputElement);
   }
 
   /**
    * Initialize image handler
    */
-  _initImageHandler() {
-    this.imageHandler = new ImageHandler(
-      this.renderer,
-      (asciiArt) => this.outputManager.setContent(asciiArt)
-    );
+  _initImageHandler(): void {
+    if (this.renderer && this.outputManager) {
+      this.imageHandler = new ImageHandler(
+        this.renderer,
+        (asciiArt: string) => this.outputManager?.setContent(asciiArt)
+      );
+    }
   }
 
   /**
    * Bind event listeners
    */
-  _bindEvents() {
+  _bindEvents(): void {
     // Main action buttons
-    this.elements['render-btn'].addEventListener('click', () => this._render());
-    this.elements['image-btn'].addEventListener('click', () => this._handleImageClick());
-    this.elements['image-upload'].addEventListener('change', (e) => this._handleImageUpload(e));
+    const renderBtn = this.elements['render-btn'] as HTMLElement | null;
+    const imageBtn = this.elements['image-btn'] as HTMLElement | null;
+    const imageUpload = this.elements['image-upload'] as HTMLInputElement | null;
+
+    renderBtn?.addEventListener('click', () => this._render());
+    imageBtn?.addEventListener('click', () => this._handleImageClick());
+    imageUpload?.addEventListener('change', (e) => this._handleImageUpload(e));
 
     // Output actions
-    this.elements['play-btn'].addEventListener('click', () => this._toggleMarquee());
-    this.elements['copy-btn'].addEventListener('click', () => this._copyOutput());
-    this.elements['download-btn'].addEventListener('click', () => this._downloadOutput());
-    this.elements['clear-btn'].addEventListener('click', () => this._clearOutput());
+    const playBtn = this.elements['play-btn'] as HTMLElement | null;
+    const copyBtn = this.elements['copy-btn'] as HTMLElement | null;
+    const downloadBtn = this.elements['download-btn'] as HTMLElement | null;
+    const clearBtn = this.elements['clear-btn'] as HTMLElement | null;
+
+    playBtn?.addEventListener('click', () => this._toggleMarquee());
+    copyBtn?.addEventListener('click', () => this._copyOutput());
+    downloadBtn?.addEventListener('click', () => this._downloadOutput());
+    clearBtn?.addEventListener('click', () => this._clearOutput());
 
     // Language switcher
-    if (this.elements['language-select']) {
-      this.elements['language-select'].addEventListener('change', async (e) => {
-        await this._changeLanguage(e.target.value);
+    const langSelect = this.elements['language-select'] as HTMLSelectElement | null;
+    if (langSelect) {
+      langSelect.addEventListener('change', async (e) => {
+        await this._changeLanguage((e.target as HTMLSelectElement).value);
       });
     }
 
     // Input events
-    this.elements['text-input'].addEventListener('keydown', (e) => this._handleKeydown(e));
-    this.elements['font-select'].addEventListener('change', () => this._render());
-    this.elements['render-mode'].addEventListener('change', () => this._render());
-    this.elements['cjk-quality'].addEventListener('change', () => this._render());
-    this.elements['width-input'].addEventListener('change', () => this._render());
-    this.elements['height-input'].addEventListener('input', () => this._render());
+    const textInput = this.elements['text-input'] as HTMLTextAreaElement | null;
+    const fontSelect = this.elements['font-select'] as HTMLSelectElement | null;
+    const modeSelect = this.elements['render-mode'] as HTMLSelectElement | null;
+    const qualitySelect = this.elements['cjk-quality'] as HTMLSelectElement | null;
+    const widthInput = this.elements['width-input'] as HTMLInputElement | null;
+    const heightInput = this.elements['height-input'] as HTMLInputElement | null;
+
+    textInput?.addEventListener('keydown', (e) => this._handleKeydown(e));
+    fontSelect?.addEventListener('change', () => this._render());
+    modeSelect?.addEventListener('change', () => this._render());
+    qualitySelect?.addEventListener('change', () => this._render());
+    widthInput?.addEventListener('change', () => this._render());
+    heightInput?.addEventListener('input', () => this._render());
 
     // Example buttons
-    this.elements.exampleButtons.forEach((button) => {
+    this.elements.exampleButtons?.forEach((button) => {
       button.addEventListener('click', () => this._loadExample(button));
     });
   }
@@ -174,14 +199,14 @@ class ASCIIApp {
   /**
    * Update dropdown labels after language change
    */
-  _updateDropdownLabels() {
+  _updateDropdownLabels(): void {
     // Destroy existing dropdowns (exclude language dropdown)
     if (this.dropdowns && this.dropdowns.length > 0) {
       this.dropdowns.forEach(dropdown => dropdown.destroy());
     }
 
     // Update font select dropdown options
-    const fontSelect = this.elements['font-select'];
+    const fontSelect = this.elements['font-select'] as HTMLSelectElement | null;
     if (fontSelect) {
       const fontOptions = fontSelect.querySelectorAll('option');
       fontOptions.forEach(opt => {
@@ -194,7 +219,7 @@ class ASCIIApp {
     }
 
     // Update render mode dropdown options
-    const modeSelect = this.elements['render-mode'];
+    const modeSelect = this.elements['render-mode'] as HTMLSelectElement | null;
     if (modeSelect) {
       const modeOptions = modeSelect.querySelectorAll('option');
       modeOptions.forEach(opt => {
@@ -207,7 +232,7 @@ class ASCIIApp {
     }
 
     // Update CJK quality dropdown options
-    const qualitySelect = this.elements['cjk-quality'];
+    const qualitySelect = this.elements['cjk-quality'] as HTMLSelectElement | null;
     if (qualitySelect) {
       const qualityOptions = qualitySelect.querySelectorAll('option');
       qualityOptions.forEach(opt => {
@@ -226,21 +251,26 @@ class ASCIIApp {
   /**
    * Update renderer configuration from UI
    */
-  _updateRendererConfig() {
-    const width = parseInt(this.elements['width-input'].value) || 80;
-    const height = parseInt(this.elements['height-input'].value) || 24;
-    const font = this.elements['font-select'].value;
-    const quality = this.elements['cjk-quality'].value;
+  _updateRendererConfig(): void {
+    const widthInput = this.elements['width-input'] as HTMLInputElement | null;
+    const heightInput = this.elements['height-input'] as HTMLInputElement | null;
+    const fontSelect = this.elements['font-select'] as HTMLSelectElement | null;
+    const qualitySelect = this.elements['cjk-quality'] as HTMLSelectElement | null;
 
-    this.renderer.setDimensions(width, height);
-    this.renderer.setFont(font);
-    this.renderer.setCJKConfig({ renderQuality: quality });
+    const width = parseInt(widthInput?.value || '') || 80;
+    const height = parseInt(heightInput?.value || '') || 24;
+    const font = fontSelect?.value || 'simple';
+    const quality = qualitySelect?.value || 'high';
+
+    this.renderer?.setDimensions(width, height);
+    this.renderer?.setFont(font);
+    this.renderer?.setCJKConfig({ renderQuality: quality });
   }
 
   /**
    * Render text
    */
-  _render() {
+  _render(): void {
     this._updateRendererConfig();
 
     // Stop marquee animation if playing
@@ -248,14 +278,16 @@ class ASCIIApp {
       this._stopMarquee();
     }
 
-    const text = this.elements['text-input'].value.trim();
+    const textInput = this.elements['text-input'] as HTMLTextAreaElement | null;
+    const text = textInput?.value.trim() || '';
     if (!text) {
-      this.outputManager.setContent(t('toast.enter.text'));
+      this.outputManager?.setContent(t('toast.enter.text'));
       return;
     }
 
     try {
-      const mode = this.elements['render-mode'].value;
+      const modeSelect = this.elements['render-mode'] as HTMLSelectElement | null;
+      const mode = (modeSelect?.value || 'auto') as RenderMode;
       this.currentMode = mode;
 
       // Log CJK detection
@@ -263,10 +295,11 @@ class ASCIIApp {
         console.log('Text contains CJK characters. Consider using "CJK" mode.');
       }
 
-      const asciiArt = this.renderer.renderText(text, mode);
-      this.outputManager.setContent(asciiArt);
+      const asciiArt = this.renderer?.renderText(text, mode) || '';
+      this.outputManager?.setContent(asciiArt);
     } catch (error) {
-      this.outputManager.setContent(`${t('error.render')}${error.message}`);
+      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+      this.outputManager?.setContent(`${t('error.render')}${errorMessage}`);
       console.error('Render error:', error);
     }
   }
@@ -274,85 +307,93 @@ class ASCIIApp {
   /**
    * Handle image button click
    */
-  _handleImageClick() {
-    this.imageHandler.selectFile(this.elements['image-upload']);
+  _handleImageClick(): void {
+    const imageUpload = this.elements['image-upload'] as HTMLInputElement | null;
+    if (this.imageHandler && imageUpload) {
+      this.imageHandler.selectFile(imageUpload);
+    }
   }
 
   /**
    * Handle image upload
-   * @param {Event} event - File input change event
+   * @param event - File input change event
    */
-  async _handleImageUpload(event) {
+  async _handleImageUpload(event: Event): Promise<void> {
     try {
-      const file = event.target?.files?.[0];
+      const target = event.target as HTMLInputElement | null;
+      const file = target?.files?.[0];
       if (!file) {
         return;
       }
 
-      const asciiArt = await this.imageHandler.handleFileChange(event);
+      const asciiArt = await this.imageHandler?.handleFileChange(event) || '';
 
       if (asciiArt && asciiArt.length > 0) {
-        this.outputManager.setContent(asciiArt);
-        this.uiManager.showToast(t('toast.rendered'));
+        this.outputManager?.setContent(asciiArt);
+        this.uiManager?.showToast(t('toast.rendered'));
       } else {
-        this.uiManager.showToast(t('toast.render.failed'), 'error');
+        this.uiManager?.showToast(t('toast.render.failed'), 'error');
       }
     } catch (error) {
       console.error('Image upload error:', error);
-      this.uiManager.showToast(error.message || t('toast.processing.error'), 'error');
+      const errorMessage = error instanceof Error ? error.message : t('toast.processing.error');
+      this.uiManager?.showToast(errorMessage, 'error');
     }
   }
 
   /**
    * Copy output to clipboard
    */
-  async _copyOutput() {
-    const content = this.outputManager.getContent();
-    if (this.outputManager.isEmpty()) {
-      this.uiManager.showToast(t('toast.nothing.copy'), 'error');
+  async _copyOutput(): Promise<void> {
+    const content = this.outputManager?.getContent() || '';
+    if (!this.outputManager || this.outputManager.isEmpty()) {
+      this.uiManager?.showToast(t('toast.nothing.copy'), 'error');
       return;
     }
 
     const success = await copyToClipboard(content);
     if (success) {
-      this.uiManager.showToast(t('toast.copied'));
+      this.uiManager?.showToast(t('toast.copied'));
     }
   }
 
   /**
    * Download output as text file
    */
-  _downloadOutput() {
-    const content = this.outputManager.getContent();
-    if (this.outputManager.isEmpty()) {
-      this.uiManager.showToast(t('toast.nothing.download'), 'error');
+  _downloadOutput(): void {
+    const content = this.outputManager?.getContent() || '';
+    if (!this.outputManager || this.outputManager.isEmpty()) {
+      this.uiManager?.showToast(t('toast.nothing.download'), 'error');
       return;
     }
 
     const filename = `ascii-art-${Date.now()}.txt`;
     downloadText(content, filename);
-    this.uiManager.showToast(t('toast.downloaded'));
+    this.uiManager?.showToast(t('toast.downloaded'));
   }
 
   /**
    * Clear output
    */
-  _clearOutput() {
+  _clearOutput(): void {
     // Stop marquee animation if playing
     if (this.isMarqueePlaying) {
       this._stopMarquee();
     }
 
-    this.outputManager.clear();
-    this.elements['text-input'].value = '';
-    this.uiManager.showToast(t('toast.cleared'));
+    this.outputManager?.clear();
+    const textInput = this.elements['text-input'] as HTMLTextAreaElement | null;
+    if (textInput) {
+      textInput.value = '';
+    }
+    this.uiManager?.showToast(t('toast.cleared'));
   }
 
   /**
    * Handle textarea keydown
-   * @param {KeyboardEvent} e - Keyboard event
+   * @param e - Keyboard event
    */
-  _handleKeydown(e) {
+  _handleKeydown(e: KeyboardEvent): void {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       this._render();
@@ -361,23 +402,26 @@ class ASCIIApp {
 
   /**
    * Load example text
-   * @param {HTMLElement} button - Example button
+   * @param button - Example button
    */
-  _loadExample(button) {
+  _loadExample(button: Element): void {
     // Stop marquee animation if playing
     if (this.isMarqueePlaying) {
       this._stopMarquee();
     }
-    
-    const text = button.getAttribute('data-text');
-    this.elements['text-input'].value = text;
+
+    const text = button.getAttribute('data-text') || '';
+    const textInput = this.elements['text-input'] as HTMLTextAreaElement | null;
+    if (textInput) {
+      textInput.value = text;
+    }
     this._render();
   }
 
   /**
    * Toggle marquee animation
    */
-  _toggleMarquee() {
+  _toggleMarquee(): void {
     if (this.isMarqueePlaying) {
       this._stopMarquee();
     } else {
@@ -388,17 +432,19 @@ class ASCIIApp {
   /**
    * Start marquee animation
    */
-  _startMarquee() {
-    const output = this.elements['ascii-output'];
-    const playBtn = this.elements['play-btn'];
+  _startMarquee(): void {
+    const output = this.elements['ascii-output'] as HTMLElement | null;
+    const playBtn = this.elements['play-btn'] as HTMLElement | null;
+
+    if (!output || !playBtn) return;
+
     const wrapper = output.parentElement;
+    if (!wrapper) return;
 
-    if (!output || !wrapper) return;
-
-    const content = output.textContent;
+    const content = output.textContent || '';
     const defaultText = t('output.empty');
     if (!content || content === defaultText) {
-      this.uiManager.showToast(t('output.placeholder'), 'error');
+      this.uiManager?.showToast(t('output.placeholder'), 'error');
       return;
     }
 
@@ -432,7 +478,7 @@ class ASCIIApp {
     output.style.setProperty('--marquee-speed', `${speed}s`);
 
     // First scroll: from current position to left (one time)
-    const marqueeContent = output.querySelector('.marquee-content');
+    const marqueeContent = output.querySelector('.marquee-content') as HTMLElement | null;
     if (marqueeContent) {
       // First animation: scroll from current position
       marqueeContent.style.animation = `marquee-scroll ${speed}s linear forwards`;
@@ -449,20 +495,22 @@ class ASCIIApp {
     }
 
     // Add marquee class
-    wrapper.parentElement.classList.add('marquee-active');
+    wrapper.parentElement?.classList.add('marquee-active');
 
-    this.uiManager.showToast(t('toast.animation.started'), 'success');
+    this.uiManager?.showToast(t('toast.animation.started'), 'success');
   }
 
   /**
    * Stop marquee animation
    */
-  _stopMarquee() {
-    const output = this.elements['ascii-output'];
-    const playBtn = this.elements['play-btn'];
-    const wrapper = output.parentElement;
+  _stopMarquee(): void {
+    const output = this.elements['ascii-output'] as HTMLElement | null;
+    const playBtn = this.elements['play-btn'] as HTMLElement | null;
 
-    if (!output || !wrapper) return;
+    if (!output || !playBtn) return;
+
+    const wrapper = output.parentElement;
+    if (!wrapper) return;
 
     this.isMarqueePlaying = false;
     playBtn.classList.remove('playing');
@@ -476,7 +524,7 @@ class ASCIIApp {
     `;
 
     // Remove marquee class
-    wrapper.parentElement.classList.remove('marquee-active');
+    wrapper.parentElement?.classList.remove('marquee-active');
 
     // Restore original content
     const originalContent = output.getAttribute('data-original-content');
@@ -489,7 +537,7 @@ class ASCIIApp {
     output.style.removeProperty('--marquee-speed');
     output.style.animation = '';
 
-    this.uiManager.showToast(t('toast.animation.stopped'), 'success');
+    this.uiManager?.showToast(t('toast.animation.stopped'), 'success');
   }
 }
 

@@ -2,7 +2,48 @@
  * Application Configuration
  */
 
-export const CONFIG = {
+export interface RendererConfig {
+  width: number;
+  height: number;
+  font: string;
+  cjkRenderQuality: string;
+  cjkFontSize: number;
+  cjkGridSize: number;
+  cjkContrast: number;
+  cjkGamma: number;
+  imageContrast: number;
+  imageGamma: number;
+  imageMaxWidth: number;
+  imageMaxHeight: number;
+}
+
+export interface FontConfig {
+  simple: string;
+  block: string;
+  detailed: string;
+  shaded: string;
+  matrix: string;
+}
+
+export interface ImageConfig {
+  aspectRatio: number;
+  sampleSize: number;
+  useLuminance: boolean;
+}
+
+export interface ToastConfig {
+  duration: number;
+}
+
+export interface AppConfig {
+  renderer: RendererConfig;
+  fonts: FontConfig;
+  cjkRanges: Array<[number, number]>;
+  image: ImageConfig;
+  toast: ToastConfig;
+}
+
+export const CONFIG: AppConfig = {
   // Renderer defaults
   renderer: {
     width: 120,
@@ -54,10 +95,14 @@ export const RENDER_MODES = {
   BITMAP: 'bitmap',
   CJK: 'cjk',
   BANNER: 'banner',
-};
+} as const;
+
+export type RenderMode = typeof RENDER_MODES[keyof typeof RENDER_MODES];
 
 export const QUALITY_LEVELS = {
   STANDARD: 'standard',
   HIGH: 'high',
   ULTRA: 'ultra',
-};
+} as const;
+
+export type QualityLevel = typeof QUALITY_LEVELS[keyof typeof QUALITY_LEVELS];
