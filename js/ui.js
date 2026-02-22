@@ -2,7 +2,7 @@
  * UI Manager - Handles toast notifications and UI interactions
  */
 
-import { t } from './i18n.js';
+import { t } from './i18n/index.js';
 
 export class UIManager {
   constructor(options = {}) {

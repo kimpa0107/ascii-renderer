@@ -3,7 +3,7 @@
  */
 
 import { CONFIG } from './config.js';
-import { t } from './i18n.js';
+import { t } from './i18n/index.js';
 
 export class ImageHandler {
   constructor(renderer, onImageProcessed) {

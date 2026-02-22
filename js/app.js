@@ -8,7 +8,7 @@ import { countCJKCharacters, containsCJK, downloadText, copyToClipboard } from '
 import { UIManager, OutputManager } from './ui.js';
 import { ImageHandler } from './image-handler.js';
 import { initDropdowns } from './dropdown.js';
-import { initI18n, setLanguage, getLanguage, translatePage, t, onLanguageChange } from './i18n.js';
+import { initI18n, setLanguage, getLanguage, translatePage, t, onLanguageChange } from './i18n/index.js';
 
 /**
  * Main Application Class
@@ -30,14 +30,14 @@ class ASCIIApp {
   /**
    * Initialize application
    */
-  init() {
-    this._initElements();
+  async init() {
+    await this._initElements();
     this._initRenderer();
     this._initManagers();
     this._initImageHandler();
     this._bindEvents();
     this._render();
-    
+
     // Translate page after initialization
     translatePage();
     this._updateDropdownLabels();
@@ -46,7 +46,7 @@ class ASCIIApp {
   /**
    * Initialize DOM element references
    */
-  _initElements() {
+  async _initElements() {
     const ids = [
       'text-input',
       'font-select',
@@ -75,7 +75,7 @@ class ASCIIApp {
     this.elements.exampleButtons = document.querySelectorAll('.example-btn');
 
     // Initialize i18n first (before dropdowns)
-    initI18n();
+    await initI18n();
 
     // Update language button display
     this._updateLangButton();
@@ -154,7 +154,9 @@ class ASCIIApp {
 
     // Language switcher button
     if (this.elements['lang-toggle-btn']) {
-      this.elements['lang-toggle-btn'].addEventListener('click', () => this._toggleLanguage());
+      this.elements['lang-toggle-btn'].addEventListener('click', async () => {
+        await this._toggleLanguage();
+      });
     }
 
     // Input events
@@ -226,11 +228,11 @@ class ASCIIApp {
   /**
    * Toggle between Chinese and English
    */
-  _toggleLanguage() {
+  async _toggleLanguage() {
     const currentLang = getLanguage();
     const newLang = currentLang === 'zh-CN' ? 'en' : 'zh-CN';
-    
-    setLanguage(newLang);
+
+    await setLanguage(newLang);
     translatePage();
     this._updateDropdownLabels();
     this._updateLangButton();
@@ -507,7 +509,7 @@ class ASCIIApp {
 }
 
 // Initialize application when DOM is ready
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
   const app = new ASCIIApp();
-  app.init();
+  await app.init();
 });
