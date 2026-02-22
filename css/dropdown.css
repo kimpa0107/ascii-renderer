@@ -2,9 +2,9 @@
  * Custom Dropdown Styles
  */
 
-/* Hide original select when using custom dropdown */
+/* Hide original select elements (they will be replaced by custom dropdowns) */
 select.custom-select {
-  display: none;
+  display: none !important;
 }
 
 .custom-dropdown {

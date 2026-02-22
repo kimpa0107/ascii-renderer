@@ -63,8 +63,7 @@ class ASCIIApp {
       'download-btn',
       'clear-btn',
       'toast',
-      'lang-toggle-btn',
-      'current-lang',
+      'language-select',
     ];
 
     this.elements = {};
@@ -77,11 +76,23 @@ class ASCIIApp {
     // Initialize i18n first (before dropdowns)
     await initI18n();
 
-    // Update language button display
-    this._updateLangButton();
+    // Set language selector value
+    if (this.elements['language-select']) {
+      this.elements['language-select'].value = getLanguage();
+    }
 
-    // Initialize custom dropdowns (exclude language selector)
-    this.dropdowns = initDropdowns('select.custom-select:not(#language-select)');
+    // Initialize language dropdown first (separately)
+    this.languageDropdown = null;
+    const langSelect = this.elements['language-select'];
+    if (langSelect) {
+      // Create language dropdown directly
+      const Dropdown = (await import('./dropdown.js')).Dropdown;
+      this.languageDropdown = new Dropdown(langSelect);
+    }
+
+    // Initialize other custom dropdowns (exclude language selector)
+    const otherDropdowns = initDropdowns('select.custom-select:not(#language-select)');
+    this.dropdowns = otherDropdowns;
 
     // Marquee animation state
     this.isMarqueePlaying = false;
@@ -89,25 +100,12 @@ class ASCIIApp {
   }
 
   /**
-   * Update language button display
+   * Change language
    */
-  _updateLangButton() {
-    const lang = getLanguage();
-    const langNames = {
-      'zh-CN': '中文',
-      'en': 'EN',
-    };
-    
-    if (this.elements['current-lang']) {
-      this.elements['current-lang'].textContent = langNames[lang] || lang;
-    }
-    
-    // Update button title
-    if (this.elements['lang-toggle-btn']) {
-      const otherLang = lang === 'zh-CN' ? 'en' : 'zh-CN';
-      const otherLangName = langNames[otherLang];
-      this.elements['lang-toggle-btn'].setAttribute('title', `Switch to ${otherLangName}`);
-    }
+  async _changeLanguage(lang) {
+    await setLanguage(lang);
+    translatePage();
+    this._updateDropdownLabels();
   }
 
   /**
@@ -152,10 +150,10 @@ class ASCIIApp {
     this.elements['download-btn'].addEventListener('click', () => this._downloadOutput());
     this.elements['clear-btn'].addEventListener('click', () => this._clearOutput());
 
-    // Language switcher button
-    if (this.elements['lang-toggle-btn']) {
-      this.elements['lang-toggle-btn'].addEventListener('click', async () => {
-        await this._toggleLanguage();
+    // Language switcher
+    if (this.elements['language-select']) {
+      this.elements['language-select'].addEventListener('change', async (e) => {
+        await this._changeLanguage(e.target.value);
       });
     }
 
@@ -177,7 +175,7 @@ class ASCIIApp {
    * Update dropdown labels after language change
    */
   _updateDropdownLabels() {
-    // Destroy existing dropdowns first to prevent duplicates
+    // Destroy existing dropdowns (exclude language dropdown)
     if (this.dropdowns && this.dropdowns.length > 0) {
       this.dropdowns.forEach(dropdown => dropdown.destroy());
     }
@@ -221,21 +219,8 @@ class ASCIIApp {
       });
     }
 
-    // Re-initialize dropdowns to reflect changes
+    // Re-initialize other dropdowns (exclude language selector)
     this.dropdowns = initDropdowns('select.custom-select:not(#language-select)');
-  }
-
-  /**
-   * Toggle between Chinese and English
-   */
-  async _toggleLanguage() {
-    const currentLang = getLanguage();
-    const newLang = currentLang === 'zh-CN' ? 'en' : 'zh-CN';
-
-    await setLanguage(newLang);
-    translatePage();
-    this._updateDropdownLabels();
-    this._updateLangButton();
   }
 
   /**

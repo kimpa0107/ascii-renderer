@@ -31,6 +31,9 @@ export class Dropdown {
 
     this.selectedIndex = this.options.findIndex(opt => opt.selected) || 0;
 
+    // Check if this is the language selector
+    const isLanguageSelector = this.originalSelect.id === 'language-select';
+
     // Create custom dropdown structure
     this.wrapper = document.createElement('div');
     this.wrapper.className = 'custom-dropdown';
@@ -47,7 +50,13 @@ export class Dropdown {
 
     this.selectedLabel = document.createElement('span');
     this.selectedLabel.className = 'dropdown-label';
-    this.selectedLabel.textContent = this.options[this.selectedIndex]?.label || '';
+
+    // For language selector, show globe icon instead of text
+    if (isLanguageSelector) {
+      this.selectedLabel.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>';
+    } else {
+      this.selectedLabel.textContent = this.options[this.selectedIndex]?.label || '';
+    }
 
     this.chevronIcon = document.createElement('span');
     this.chevronIcon.className = 'dropdown-chevron';
@@ -232,8 +241,15 @@ export class Dropdown {
     const previousIndex = this.selectedIndex;
     this.selectedIndex = index;
 
-    // Update display
-    this.selectedLabel.textContent = this.options[index].label;
+    // Check if this is the language selector
+    const isLanguageSelector = this.originalSelect.id === 'language-select';
+
+    // Update display - keep globe icon for language selector
+    if (isLanguageSelector) {
+      this.selectedLabel.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>';
+    } else {
+      this.selectedLabel.textContent = this.options[index].label;
+    }
 
     // Update items
     const items = this.dropdownList.querySelectorAll('.dropdown-item');
@@ -366,7 +382,7 @@ export function initDropdowns(selector = 'select.custom-select') {
     if (select.nextElementSibling?.classList.contains('custom-dropdown')) {
       return;
     }
-    
+
     const dropdown = new Dropdown(select);
     dropdowns.push(dropdown);
   });
