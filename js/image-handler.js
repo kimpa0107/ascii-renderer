@@ -3,6 +3,7 @@
  */
 
 import { CONFIG } from './config.js';
+import { t } from './i18n.js';
 
 export class ImageHandler {
   constructor(renderer, onImageProcessed) {
@@ -38,13 +39,13 @@ export class ImageHandler {
   async processFile(file) {
     return new Promise((resolve, reject) => {
       if (!file.type.startsWith('image/')) {
-        reject(new Error('Please select a valid image file'));
+        reject(new Error(t('toast.invalid.image')));
         return;
       }
 
       const reader = new FileReader();
       reader.onload = (e) => this._loadImage(e.target.result, resolve, reject);
-      reader.onerror = () => reject(new Error('Failed to read file'));
+      reader.onerror = () => reject(new Error(t('toast.read.failed')));
       reader.readAsDataURL(file);
     });
   }
@@ -58,7 +59,7 @@ export class ImageHandler {
   _loadImage(dataUrl, resolve, reject) {
     const img = new Image();
     img.onload = () => this._renderImageToASCII(img, resolve, reject);
-    img.onerror = () => reject(new Error('Failed to load image'));
+    img.onerror = () => reject(new Error(t('toast.load.failed')));
     img.src = dataUrl;
   }
 
@@ -77,7 +78,7 @@ export class ImageHandler {
 
       // Validate dimensions before setting canvas size
       if (!dimensions.width || !dimensions.height || dimensions.width <= 0 || dimensions.height <= 0) {
-        reject(new Error('Invalid image dimensions'));
+        reject(new Error(t('error.invalid.dimensions')));
         return;
       }
 

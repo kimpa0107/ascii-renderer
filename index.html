@@ -63,6 +63,50 @@
       font-size: 1rem;
     }
 
+    /* Language Switcher Button */
+    .language-switcher {
+      position: fixed;
+      top: 1.5rem;
+      right: 1.5rem;
+      z-index: 1000;
+    }
+
+    .lang-btn {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.5rem 0.875rem;
+      background: var(--card-bg);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      color: var(--text-color);
+      font-size: 0.875rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      box-shadow: var(--shadow);
+    }
+
+    .lang-btn:hover {
+      background: var(--bg-color);
+      border-color: var(--primary-color);
+      transform: translateY(-1px);
+    }
+
+    .lang-btn svg {
+      width: 16px;
+      height: 16px;
+    }
+
+    .lang-btn .lang-code {
+      font-family: 'SF Mono', 'Fira Code', monospace;
+      font-size: 0.75rem;
+      padding: 0.125rem 0.375rem;
+      background: var(--bg-color);
+      border-radius: 4px;
+      color: var(--primary-color);
+    }
+
     .main-grid {
       display: grid;
       grid-template-columns: 400px 1fr;
@@ -454,60 +498,72 @@
 <body>
   <div class="container">
     <header>
-      <h1>✨ ASCII Renderer</h1>
-      <p>Transform text and images into beautiful ASCII art</p>
+      <h1>✨ <span data-i18n="app.title">ASCII Renderer</span></h1>
+      <p data-i18n="app.description">Transform text and images into beautiful ASCII art</p>
     </header>
+
+    <!-- Language Switcher Button -->
+    <div class="language-switcher">
+      <button type="button" id="lang-toggle-btn" class="lang-btn" title="Switch language">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="10"></circle>
+          <line x1="2" y1="12" x2="22" y2="12"></line>
+          <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
+        </svg>
+        <span class="lang-code" id="current-lang">中文</span>
+      </button>
+    </div>
 
     <div class="main-grid">
       <div class="panel">
-        <div class="panel-title">Input</div>
-        
+        <div class="panel-title" data-i18n="input.title">Input</div>
+
         <div class="form-group">
-          <label for="text-input">Text to Render</label>
-          <textarea id="text-input" placeholder="Type something amazing..." spellcheck="false">Hello ASCII World!</textarea>
+          <label for="text-input" data-i18n="input.text.label">Text to Render</label>
+          <textarea id="text-input" data-i18n-placeholder="input.text.placeholder" placeholder="Type something amazing..." spellcheck="false">Hello ASCII World!</textarea>
         </div>
 
         <div class="input-row">
           <div class="form-group">
-            <label for="font-select">Font Style</label>
-            <select id="font-select" class="custom-select">
-              <option value="simple">Simple</option>
-              <option value="block">Block</option>
-              <option value="detailed">Detailed</option>
-              <option value="shaded">Shaded</option>
-              <option value="matrix">Matrix</option>
+            <label for="font-select" data-i18n="input.font.label">Font Style</label>
+            <select id="font-select" class="custom-select" data-i18n-font>
+              <option value="simple" data-i18n="input.font.simple">Simple</option>
+              <option value="block" data-i18n="input.font.block">Block</option>
+              <option value="detailed" data-i18n="input.font.detailed">Detailed</option>
+              <option value="shaded" data-i18n="input.font.shaded">Shaded</option>
+              <option value="matrix" data-i18n="input.font.matrix">Matrix</option>
             </select>
           </div>
 
           <div class="form-group">
-            <label for="render-mode">Render Mode</label>
-            <select id="render-mode" class="custom-select">
-              <option value="auto">Auto</option>
-              <option value="bitmap">Bitmap</option>
-              <option value="cjk">CJK</option>
-              <option value="banner">Banner</option>
+            <label for="render-mode" data-i18n="input.mode.label">Render Mode</label>
+            <select id="render-mode" class="custom-select" data-i18n-mode>
+              <option value="auto" data-i18n="input.mode.auto">Auto</option>
+              <option value="bitmap" data-i18n="input.mode.bitmap">Bitmap</option>
+              <option value="cjk" data-i18n="input.mode.cjk">CJK</option>
+              <option value="banner" data-i18n="input.mode.banner">Banner</option>
             </select>
           </div>
         </div>
 
         <div class="input-row">
           <div class="form-group">
-            <label for="cjk-quality">CJK Quality <span>(for CJK mode)</span></label>
-            <select id="cjk-quality" class="custom-select">
-              <option value="standard">Standard</option>
-              <option value="high" selected>High</option>
-              <option value="ultra">Ultra</option>
+            <label for="cjk-quality" data-i18n="input.cjk.quality">CJK Quality <span data-i18n="input.cjk.quality.hint">(for CJK mode)</span></label>
+            <select id="cjk-quality" class="custom-select" data-i18n-quality>
+              <option value="standard" data-i18n="input.cjk.quality.standard">Standard</option>
+              <option value="high" selected data-i18n="input.cjk.quality.high">High</option>
+              <option value="ultra" data-i18n="input.cjk.quality.ultra">Ultra</option>
             </select>
           </div>
 
           <div class="form-group">
-            <label for="width-input">Width <span>(chars)</span></label>
+            <label for="width-input" data-i18n="input.width.label">Width <span data-i18n="input.width.hint">(chars)</span></label>
             <input type="number" id="width-input" min="10" max="200" value="120">
           </div>
         </div>
 
         <div class="form-group">
-          <label for="height-input">Height <span>(rows)</span></label>
+          <label for="height-input" data-i18n="input.height.label">Height <span data-i18n="input.height.hint">(rows)</span></label>
           <input type="number" id="height-input" min="5" max="100" value="24">
         </div>
 
@@ -516,7 +572,7 @@
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/>
             </svg>
-            Render Text
+            <span data-i18n="input.render.btn">Render Text</span>
           </button>
           <button type="button" id="image-btn" class="btn btn-secondary">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -524,13 +580,13 @@
               <circle cx="8.5" cy="8.5" r="1.5"/>
               <polyline points="21 15 16 10 5 21"/>
             </svg>
-            Load Image
+            <span data-i18n="input.load.image.btn">Load Image</span>
           </button>
         </div>
         <input type="file" id="image-upload" accept="image/*" class="hidden">
 
         <div class="form-group margin-top-lg">
-          <label>Quick Examples</label>
+          <label data-i18n="input.examples.label">Quick Examples</label>
           <div class="examples-grid">
             <button type="button" class="example-btn" data-text="HELLO">HELLO</button>
             <button type="button" class="example-btn" data-text="ASCII">ASCII</button>
@@ -539,36 +595,36 @@
             <button type="button" class="example-btn" data-text="TEST">TEST</button>
             <button type="button" class="example-btn" data-text="123">123</button>
             <button type="button" class="example-btn" data-text="ABC123">ABC123</button>
-            <button type="button" class="example-btn" data-text="中文测试">中文</button>
-            <button type="button" class="example-btn" data-text="한글테스트">한글</button>
-            <button type="button" class="example-btn" data-text="Hello 世界">世界</button>
+            <button type="button" class="example-btn" data-text="中文测试" data-i18n="example.chinese">中文</button>
+            <button type="button" class="example-btn" data-text="한글테스트" data-i18n="example.korean">한글</button>
+            <button type="button" class="example-btn" data-text="Hello 世界" data-i18n="example.world">世界</button>
           </div>
         </div>
       </div>
 
       <div class="panel output-container output-panel">
         <div class="output-header">
-          <div class="panel-title">Output</div>
+          <div class="panel-title" data-i18n="output.title">Output</div>
           <div class="output-actions">
-            <button class="btn-icon" id="play-btn" title="Play animation">
+            <button class="btn-icon" id="play-btn" data-i18n-title="output.play" title="Play animation">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2">
                 <polygon points="5 3 19 12 5 21 5 3"></polygon>
               </svg>
             </button>
-            <button class="btn-icon" id="copy-btn" title="Copy to clipboard">
+            <button class="btn-icon" id="copy-btn" data-i18n-title="output.copy" title="Copy to clipboard">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
                 <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
               </svg>
             </button>
-            <button class="btn-icon" id="download-btn" title="Download as text">
+            <button class="btn-icon" id="download-btn" data-i18n-title="output.download" title="Download as text">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
                 <polyline points="7 10 12 15 17 10"/>
                 <line x1="12" y1="15" x2="12" y2="3"/>
               </svg>
             </button>
-            <button class="btn-icon" id="clear-btn" title="Clear output">
+            <button class="btn-icon" id="clear-btn" data-i18n-title="output.clear" title="Clear output">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <polyline points="3 6 5 6 21 6"/>
                 <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
@@ -577,7 +633,7 @@
           </div>
         </div>
         <div class="output-wrapper">
-          <div id="ascii-output">Render output will appear here...</div>
+          <div id="ascii-output" data-i18n="output.empty">Render output will appear here...</div>
         </div>
       </div>
     </div>
@@ -587,7 +643,7 @@
     <svg class="toast-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
       <polyline points="20 6 9 17 4 12"/>
     </svg>
-    <span class="toast-message">Copied to clipboard!</span>
+    <span class="toast-message" data-i18n="toast.copied">Copied to clipboard!</span>
   </div>
 
   <script type="module" src="js/app.js"></script>

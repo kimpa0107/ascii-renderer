@@ -2,6 +2,8 @@
  * UI Manager - Handles toast notifications and UI interactions
  */
 
+import { t } from './i18n.js';
+
 export class UIManager {
   constructor(options = {}) {
     this.toastElement = null;

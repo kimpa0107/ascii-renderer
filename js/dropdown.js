@@ -362,6 +362,11 @@ export function initDropdowns(selector = 'select.custom-select') {
   const dropdowns = [];
 
   selects.forEach(select => {
+    // Skip if already has a custom dropdown next to it
+    if (select.nextElementSibling?.classList.contains('custom-dropdown')) {
+      return;
+    }
+    
     const dropdown = new Dropdown(select);
     dropdowns.push(dropdown);
   });

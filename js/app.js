@@ -8,6 +8,7 @@ import { countCJKCharacters, containsCJK, downloadText, copyToClipboard } from '
 import { UIManager, OutputManager } from './ui.js';
 import { ImageHandler } from './image-handler.js';
 import { initDropdowns } from './dropdown.js';
+import { initI18n, setLanguage, getLanguage, translatePage, t, onLanguageChange } from './i18n.js';
 
 /**
  * Main Application Class
@@ -36,6 +37,10 @@ class ASCIIApp {
     this._initImageHandler();
     this._bindEvents();
     this._render();
+    
+    // Translate page after initialization
+    translatePage();
+    this._updateDropdownLabels();
   }
 
   /**
@@ -58,6 +63,8 @@ class ASCIIApp {
       'download-btn',
       'clear-btn',
       'toast',
+      'lang-toggle-btn',
+      'current-lang',
     ];
 
     this.elements = {};
@@ -67,12 +74,40 @@ class ASCIIApp {
 
     this.elements.exampleButtons = document.querySelectorAll('.example-btn');
 
-    // Initialize custom dropdowns
-    this.dropdowns = initDropdowns('select.custom-select');
-    
+    // Initialize i18n first (before dropdowns)
+    initI18n();
+
+    // Update language button display
+    this._updateLangButton();
+
+    // Initialize custom dropdowns (exclude language selector)
+    this.dropdowns = initDropdowns('select.custom-select:not(#language-select)');
+
     // Marquee animation state
     this.isMarqueePlaying = false;
     this.marqueeInterval = null;
+  }
+
+  /**
+   * Update language button display
+   */
+  _updateLangButton() {
+    const lang = getLanguage();
+    const langNames = {
+      'zh-CN': '中文',
+      'en': 'EN',
+    };
+    
+    if (this.elements['current-lang']) {
+      this.elements['current-lang'].textContent = langNames[lang] || lang;
+    }
+    
+    // Update button title
+    if (this.elements['lang-toggle-btn']) {
+      const otherLang = lang === 'zh-CN' ? 'en' : 'zh-CN';
+      const otherLangName = langNames[otherLang];
+      this.elements['lang-toggle-btn'].setAttribute('title', `Switch to ${otherLangName}`);
+    }
   }
 
   /**
@@ -117,6 +152,11 @@ class ASCIIApp {
     this.elements['download-btn'].addEventListener('click', () => this._downloadOutput());
     this.elements['clear-btn'].addEventListener('click', () => this._clearOutput());
 
+    // Language switcher button
+    if (this.elements['lang-toggle-btn']) {
+      this.elements['lang-toggle-btn'].addEventListener('click', () => this._toggleLanguage());
+    }
+
     // Input events
     this.elements['text-input'].addEventListener('keydown', (e) => this._handleKeydown(e));
     this.elements['font-select'].addEventListener('change', () => this._render());
@@ -129,6 +169,71 @@ class ASCIIApp {
     this.elements.exampleButtons.forEach((button) => {
       button.addEventListener('click', () => this._loadExample(button));
     });
+  }
+
+  /**
+   * Update dropdown labels after language change
+   */
+  _updateDropdownLabels() {
+    // Destroy existing dropdowns first to prevent duplicates
+    if (this.dropdowns && this.dropdowns.length > 0) {
+      this.dropdowns.forEach(dropdown => dropdown.destroy());
+    }
+
+    // Update font select dropdown options
+    const fontSelect = this.elements['font-select'];
+    if (fontSelect) {
+      const fontOptions = fontSelect.querySelectorAll('option');
+      fontOptions.forEach(opt => {
+        const key = `input.font.${opt.value}`;
+        const translated = t(key);
+        if (translated && translated !== key) {
+          opt.textContent = translated;
+        }
+      });
+    }
+
+    // Update render mode dropdown options
+    const modeSelect = this.elements['render-mode'];
+    if (modeSelect) {
+      const modeOptions = modeSelect.querySelectorAll('option');
+      modeOptions.forEach(opt => {
+        const key = `input.mode.${opt.value}`;
+        const translated = t(key);
+        if (translated && translated !== key) {
+          opt.textContent = translated;
+        }
+      });
+    }
+
+    // Update CJK quality dropdown options
+    const qualitySelect = this.elements['cjk-quality'];
+    if (qualitySelect) {
+      const qualityOptions = qualitySelect.querySelectorAll('option');
+      qualityOptions.forEach(opt => {
+        const key = `input.cjk.quality.${opt.value}`;
+        const translated = t(key);
+        if (translated && translated !== key) {
+          opt.textContent = translated;
+        }
+      });
+    }
+
+    // Re-initialize dropdowns to reflect changes
+    this.dropdowns = initDropdowns('select.custom-select:not(#language-select)');
+  }
+
+  /**
+   * Toggle between Chinese and English
+   */
+  _toggleLanguage() {
+    const currentLang = getLanguage();
+    const newLang = currentLang === 'zh-CN' ? 'en' : 'zh-CN';
+    
+    setLanguage(newLang);
+    translatePage();
+    this._updateDropdownLabels();
+    this._updateLangButton();
   }
 
   /**
@@ -158,7 +263,7 @@ class ASCIIApp {
 
     const text = this.elements['text-input'].value.trim();
     if (!text) {
-      this.outputManager.setContent('Please enter some text.');
+      this.outputManager.setContent(t('toast.enter.text'));
       return;
     }
 
@@ -174,7 +279,7 @@ class ASCIIApp {
       const asciiArt = this.renderer.renderText(text, mode);
       this.outputManager.setContent(asciiArt);
     } catch (error) {
-      this.outputManager.setContent(`Error: ${error.message}`);
+      this.outputManager.setContent(`${t('error.render')}${error.message}`);
       console.error('Render error:', error);
     }
   }
@@ -196,18 +301,18 @@ class ASCIIApp {
       if (!file) {
         return;
       }
-      
+
       const asciiArt = await this.imageHandler.handleFileChange(event);
-      
+
       if (asciiArt && asciiArt.length > 0) {
         this.outputManager.setContent(asciiArt);
-        this.uiManager.showToast('Image rendered successfully!');
+        this.uiManager.showToast(t('toast.rendered'));
       } else {
-        this.uiManager.showToast('Failed to generate ASCII art', 'error');
+        this.uiManager.showToast(t('toast.render.failed'), 'error');
       }
     } catch (error) {
       console.error('Image upload error:', error);
-      this.uiManager.showToast(error.message || 'Failed to process image', 'error');
+      this.uiManager.showToast(error.message || t('toast.processing.error'), 'error');
     }
   }
 
@@ -217,13 +322,13 @@ class ASCIIApp {
   async _copyOutput() {
     const content = this.outputManager.getContent();
     if (this.outputManager.isEmpty()) {
-      this.uiManager.showToast('Nothing to copy!', 'error');
+      this.uiManager.showToast(t('toast.nothing.copy'), 'error');
       return;
     }
 
     const success = await copyToClipboard(content);
     if (success) {
-      this.uiManager.showToast('Copied to clipboard!');
+      this.uiManager.showToast(t('toast.copied'));
     }
   }
 
@@ -233,13 +338,13 @@ class ASCIIApp {
   _downloadOutput() {
     const content = this.outputManager.getContent();
     if (this.outputManager.isEmpty()) {
-      this.uiManager.showToast('Nothing to download!', 'error');
+      this.uiManager.showToast(t('toast.nothing.download'), 'error');
       return;
     }
 
     const filename = `ascii-art-${Date.now()}.txt`;
     downloadText(content, filename);
-    this.uiManager.showToast('Downloaded!');
+    this.uiManager.showToast(t('toast.downloaded'));
   }
 
   /**
@@ -250,10 +355,10 @@ class ASCIIApp {
     if (this.isMarqueePlaying) {
       this._stopMarquee();
     }
-    
+
     this.outputManager.clear();
     this.elements['text-input'].value = '';
-    this.uiManager.showToast('Output cleared');
+    this.uiManager.showToast(t('toast.cleared'));
   }
 
   /**
@@ -304,14 +409,15 @@ class ASCIIApp {
     if (!output || !wrapper) return;
 
     const content = output.textContent;
-    if (!content || content === 'Render output will appear here...') {
-      this.uiManager.showToast('Please render some text first', 'error');
+    const defaultText = t('output.empty');
+    if (!content || content === defaultText) {
+      this.uiManager.showToast(t('output.placeholder'), 'error');
       return;
     }
 
     this.isMarqueePlaying = true;
     playBtn.classList.add('playing');
-    playBtn.setAttribute('title', 'Stop animation');
+    playBtn.setAttribute('title', t('output.stop'));
 
     // Update play button icon to pause
     playBtn.innerHTML = `
@@ -324,18 +430,18 @@ class ASCIIApp {
     // Save original content and create marquee structure
     const originalContent = output.innerHTML;
     output.setAttribute('data-original-content', originalContent);
-    
+
     // Create marquee content wrapper with single content (no duplication)
     output.innerHTML = `<div class="marquee-content">${originalContent}</div>`;
 
     // Calculate animation speed based on content width
     const lines = content.split('\n');
     const maxLineWidth = Math.max(...lines.map(line => line.length));
-    
+
     const baseSpeed = 8;
     const widthFactor = Math.max(0, (maxLineWidth - 50) * 0.05);
     const speed = Math.max(3, Math.min(20, baseSpeed + widthFactor));
-    
+
     output.style.setProperty('--marquee-speed', `${speed}s`);
 
     // First scroll: from current position to left (one time)
@@ -343,7 +449,7 @@ class ASCIIApp {
     if (marqueeContent) {
       // First animation: scroll from current position
       marqueeContent.style.animation = `marquee-scroll ${speed}s linear forwards`;
-      
+
       // After first scroll completes, switch to enter animation with a small delay
       marqueeContent.addEventListener('animationend', () => {
         if (this.isMarqueePlaying) {
@@ -358,7 +464,7 @@ class ASCIIApp {
     // Add marquee class
     wrapper.parentElement.classList.add('marquee-active');
 
-    this.uiManager.showToast('Animation started', 'success');
+    this.uiManager.showToast(t('toast.animation.started'), 'success');
   }
 
   /**
@@ -373,7 +479,7 @@ class ASCIIApp {
 
     this.isMarqueePlaying = false;
     playBtn.classList.remove('playing');
-    playBtn.setAttribute('title', 'Play animation');
+    playBtn.setAttribute('title', t('output.play'));
 
     // Restore play button icon
     playBtn.innerHTML = `
@@ -396,7 +502,7 @@ class ASCIIApp {
     output.style.removeProperty('--marquee-speed');
     output.style.animation = '';
 
-    this.uiManager.showToast('Animation stopped', 'success');
+    this.uiManager.showToast(t('toast.animation.stopped'), 'success');
   }
 }
 
