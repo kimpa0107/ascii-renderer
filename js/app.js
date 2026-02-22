@@ -4,11 +4,11 @@
 
 import { AsciiRenderer } from './ascii-renderer.js';
 import { CONFIG, RENDER_MODES } from './config.js';
-import { countCJKCharacters, containsCJK, downloadText, copyToClipboard } from './utils.js';
+import { containsCJK, downloadText, copyToClipboard } from './utils.js';
 import { UIManager, OutputManager } from './ui.js';
 import { ImageHandler } from './image-handler.js';
 import { initDropdowns } from './dropdown.js';
-import { initI18n, setLanguage, getLanguage, translatePage, t, onLanguageChange } from './i18n/index.js';
+import { initI18n, setLanguage, getLanguage, translatePage, t } from './i18n/index.js';
 
 /**
  * Main Application Class
